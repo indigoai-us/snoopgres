@@ -1,17 +1,20 @@
 /**
- * @snoopgres/api — Snoopgres API server.
+ * @snoopgres/api — Snoopgres API server entry point.
  * Manages database provisioning, auth, billing, and migrations.
  */
 
 import { VERSION } from '@snoopgres/shared';
+import { startServer } from './server.js';
 
 const PORT = parseInt(process.env['PORT'] ?? '3100', 10);
 const HOST = process.env['HOST'] ?? '0.0.0.0';
 
-function start(): void {
+async function main() {
   console.log(`snoopgres-api v${VERSION}`);
-  console.log(`Listening on ${HOST}:${PORT}`);
-  console.log('Server implementation pending -- see US-003');
+  await startServer({ port: PORT, host: HOST });
 }
 
-start();
+main().catch((err: unknown) => {
+  console.error('Failed to start server:', err);
+  process.exit(1);
+});

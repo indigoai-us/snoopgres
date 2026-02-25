@@ -1,8 +1,8 @@
 /**
  * Config module — manages ~/.snoopgres/ configuration.
  *
- * Stores API key, default region, and user preferences in a
- * JSON file at ~/.snoopgres/config.json.
+ * Stores API key, authenticated email, default region, and user
+ * preferences in a JSON file at ~/.snoopgres/config.json.
  */
 
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
@@ -21,6 +21,8 @@ export const CONFIG_FILE = join(CONFIG_DIR, 'config.json');
 export interface SnoopgresConfig {
   /** API key for authenticating with the snoopgres API. */
   apiKey?: string;
+  /** Email address of the authenticated user. */
+  email?: string;
   /** Default region for database provisioning. */
   defaultRegion: Region;
   /** User preferences. */
@@ -72,9 +74,30 @@ export function getApiKey(): string | undefined {
   return loadConfig().apiKey;
 }
 
+/** Get the stored email (or undefined). */
+export function getEmail(): string | undefined {
+  return loadConfig().email;
+}
+
+/** Set the API key and email, then persist. */
+export function setAuth(key: string, email: string): void {
+  const config = loadConfig();
+  config.apiKey = key;
+  config.email = email;
+  saveConfig(config);
+}
+
 /** Set the API key and persist. */
 export function setApiKey(key: string): void {
   const config = loadConfig();
   config.apiKey = key;
+  saveConfig(config);
+}
+
+/** Remove API key and email (logout). */
+export function clearAuth(): void {
+  const config = loadConfig();
+  delete config.apiKey;
+  delete config.email;
   saveConfig(config);
 }

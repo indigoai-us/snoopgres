@@ -14,6 +14,8 @@ import { registerRestore } from './restore.js';
 import { registerDestroy } from './destroy.js';
 import { registerLogin } from './login.js';
 import { registerSignup } from './signup.js';
+import { registerLogout } from './logout.js';
+import { registerWhoami } from './whoami.js';
 import { registerBilling } from './billing.js';
 import { registerAgent } from './agent.js';
 
@@ -30,6 +32,8 @@ export function registerAllCommands(program: Command): void {
   registerDestroy(program);
   registerLogin(program);
   registerSignup(program);
+  registerLogout(program);
+  registerWhoami(program);
   registerBilling(program);
   registerAgent(program);
 }

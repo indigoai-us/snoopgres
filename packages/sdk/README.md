@@ -22,8 +22,8 @@ import { SnoopgresClient } from '@snoopgres/sdk';
 // Reads SNOOPGRES_API_KEY from environment automatically
 const client = new SnoopgresClient();
 
-// Create a database
-const db = await client.create('my-app-db', { region: 'ord', plan: 'starter' });
+// Create a database (usage-billed, choose a resource tier for VM size)
+const db = await client.create('my-app-db', { region: 'ord', tier: 'starter' });
 console.log(db.connstring);
 // postgres://user:pass@my-app-db.snoopgres.dev:5432/postgres
 
@@ -80,14 +80,16 @@ Create a new Postgres database.
 ```typescript
 const db = await client.create('analytics-db', {
   region: 'ams', // Amsterdam
-  plan: 'pro',   // 1GB RAM, dedicated CPU
+  tier: 'pro',   // Dedicated CPU, 1GB RAM
 });
 // => { name, connstring, region, plan, status, created_at }
 ```
 
 **Regions:** `ord` (Chicago), `sea` (Seattle), `iad` (Virginia), `lax` (Los Angeles), `ams` (Amsterdam), `fra` (Frankfurt), `sin` (Singapore), `syd` (Sydney)
 
-**Plans:** `starter` ($3/mo — 256MB, shared CPU) | `pro` ($12/mo — 1GB, dedicated CPU)
+**Resource Tiers:** `starter` (shared CPU, 256MB RAM) | `pro` (dedicated CPU, 1GB RAM)
+
+All databases are usage-billed regardless of tier. Tier controls VM size and resources. Free tier includes 100 compute hours, 1 GB storage, and 10 snapshots per month.
 
 ### `client.list()`
 
@@ -96,7 +98,7 @@ List all databases for the authenticated user.
 ```typescript
 const { databases, count } = await client.list();
 for (const db of databases) {
-  console.log(`${db.name} (${db.region}) — ${db.status}`);
+  console.log(`${db.name} (${db.region}) -- ${db.status}`);
 }
 ```
 
@@ -153,14 +155,14 @@ const result = await client.migrate('my-app-db', [
 console.log(`Applied: ${result.applied.join(', ')}`);
 console.log(`Skipped: ${result.skipped.join(', ')}`);
 
-// Dry run — see what would happen without executing
+// Dry run -- see what would happen without executing
 const preview = await client.migrate('my-app-db', files, { dryRun: true });
 console.log(`Would apply: ${preview.pending.join(', ')}`);
 ```
 
 ### `client.snapshot(name)`
 
-Create a point-in-time snapshot (backup).
+Create a point-in-time snapshot (backup). Snapshots are billed per snapshot-day.
 
 ```typescript
 const snap = await client.snapshot('my-app-db');
@@ -174,7 +176,7 @@ List all snapshots for a database.
 ```typescript
 const { snapshots, count } = await client.snapshots('my-app-db');
 for (const snap of snapshots) {
-  console.log(`${snap.id} — ${snap.created_at}`);
+  console.log(`${snap.id} -- ${snap.created_at}`);
 }
 ```
 
@@ -189,12 +191,67 @@ console.log(`Restored at ${result.restored_at}`);
 
 ### `client.destroy(name)`
 
-Permanently destroy a database. A final safety snapshot is taken automatically and is retrievable for 24 hours.
+Permanently destroy a database. Final usage is reported to billing and a safety snapshot is taken automatically (retrievable for 24 hours).
 
 ```typescript
 const result = await client.destroy('old-test-db');
 console.log(`Destroyed. Final snapshot: ${result.final_snapshot_id}`);
 ```
+
+### `client.billing()`
+
+Get the billing overview for your account: per-database usage breakdown, estimated costs, free tier credits, and account totals.
+
+```typescript
+const billing = await client.billing();
+
+// Account totals
+console.log(`Gross: $${(billing.account_totals.gross_cents / 100).toFixed(2)}`);
+console.log(`Free tier credit: -$${(billing.account_totals.free_tier_credit_cents / 100).toFixed(2)}`);
+console.log(`Net: $${(billing.account_totals.net_cents / 100).toFixed(2)}`);
+
+// Free tier remaining
+const ft = billing.free_tier_remaining;
+console.log(`Free tier: ${ft.compute_hours}/100 hrs, ${ft.storage_gb}/1 GB, ${ft.snapshot_count}/10 snapshots`);
+
+// Per-database usage
+for (const db of billing.databases) {
+  console.log(`${db.name}: ${db.usage.compute_hours} hrs, ${db.usage.storage_gb} GB, ${db.usage.snapshot_count} snaps`);
+  console.log(`  Cost: $${(db.cost.total_cents / 100).toFixed(2)}`);
+}
+```
+
+### `client.upgradeTier(name, tier)`
+
+Change a database's resource tier (starter or pro). Tier controls VM size, not billing model. All databases remain usage-billed.
+
+```typescript
+const result = await client.upgradeTier('my-app-db', 'pro');
+console.log(`${result.name}: ${result.previous_tier} -> ${result.new_tier}`);
+```
+
+### `client.billingPortal()`
+
+Get a URL to the Stripe billing portal for managing payment methods and invoices.
+
+```typescript
+const { url } = await client.billingPortal();
+console.log(`Open: ${url}`);
+```
+
+## Billing Model
+
+Snoopgres uses **usage-based billing**. You pay only for what you consume:
+
+| Dimension | Unit | Price | Free Tier |
+|-----------|------|-------|-----------|
+| Compute | per hour | $0.02/hr | 100 hrs/mo |
+| Storage | per GB-month | $0.15/GB-mo | 1 GB/mo |
+| Snapshots | per snapshot-day | $0.008/day | 10 snaps/mo |
+
+Resource tiers (`starter`/`pro`) control VM size (CPU, RAM), not pricing. Pro tier databases use dedicated CPUs and have higher compute costs due to more powerful hardware.
+
+The free tier covers light usage with no credit card required.
 
 ## Error Handling
 
@@ -246,6 +303,17 @@ import type {
   MigrateResult,
   CreateSnapshotResponse,
   DestroyDatabaseResponse,
+
+  // Billing types (usage-based)
+  BillingOverviewResponse,
+  BillingPortalResponse,
+  UpgradeTierRequest,
+  UpgradeTierResponse,
+  UsagePricing,
+  UsageCost,
+  FreeTierStatus,
+  FreeTierLimits,
+  DatabaseBillingSummary,
 
   // Request/option types
   CreateOptions,

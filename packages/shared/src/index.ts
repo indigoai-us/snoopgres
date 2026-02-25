@@ -426,16 +426,3 @@ export interface UpgradeTierResponse {
   new_tier: Plan;
 }
 
-// ---------------------------------------------------------------------------
-// Legacy billing type aliases (for consumers migrating in later stories)
-// ---------------------------------------------------------------------------
-
-/**
- * @deprecated Use UpgradeTierRequest instead. Will be removed in a future story.
- */
-export type UpgradePlanRequest = UpgradeTierRequest;
-
-/**
- * @deprecated Use UpgradeTierResponse instead. Will be removed in a future story.
- */
-export type UpgradePlanResponse = UpgradeTierResponse;

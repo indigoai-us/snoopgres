@@ -16,9 +16,9 @@ const regionSchema = z
   .enum(['ord', 'sea', 'iad', 'lax', 'ams', 'fra', 'sin', 'syd'])
   .describe('Fly.io region code');
 
-const planSchema = z
+const tierSchema = z
   .enum(['starter', 'pro'])
-  .describe('Database plan: starter (256MB, shared CPU) or pro (1GB, dedicated)');
+  .describe('Resource tier: starter (shared CPU, 256MB) or pro (dedicated CPU, 1GB). Controls VM size, not billing.');
 
 const databaseNameSchema = z
   .string()
@@ -37,14 +37,14 @@ const databaseNameSchema = z
 export const createDatabaseInput = {
   name: databaseNameSchema,
   region: regionSchema.default('ord').describe('Region to provision in (default: ord)'),
-  plan: planSchema.default('starter').describe('Plan (default: starter)'),
+  tier: tierSchema.default('starter').describe('Resource tier (default: starter). All databases are usage-billed regardless of tier.'),
 };
 
 export const createDatabaseOutputSchema = z.object({
   name: z.string(),
   connstring: z.string(),
   region: regionSchema,
-  plan: planSchema,
+  plan: tierSchema.describe('Resource tier of the database'),
   status: z.string(),
   created_at: z.string(),
 });
@@ -61,7 +61,7 @@ export const listDatabasesOutputSchema = z.object({
     z.object({
       name: z.string(),
       region: regionSchema,
-      plan: planSchema,
+      plan: tierSchema.describe('Resource tier of the database'),
       status: z.string(),
       created_at: z.string(),
     }),
@@ -81,7 +81,7 @@ export const getInfoOutputSchema = z.object({
   name: z.string(),
   connstring: z.string(),
   region: regionSchema,
-  plan: planSchema,
+  plan: tierSchema.describe('Resource tier of the database'),
   status: z.string(),
   created_at: z.string(),
   updated_at: z.string(),
@@ -192,15 +192,15 @@ export const TOOL_METADATA: ToolMeta[] = [
   {
     name: 'create_database',
     description:
-      'Provision a new Postgres database. Returns the connection string on success.',
+      'Provision a new Postgres database. Choose a resource tier (starter/pro) for VM size. All databases are usage-billed (compute hours, storage, snapshots). Returns the connection string on success.',
   },
   {
     name: 'list_databases',
-    description: 'List all databases for the authenticated user.',
+    description: 'List all databases for the authenticated user with their resource tier and status.',
   },
   {
     name: 'get_info',
-    description: 'Get detailed information about a database including its connection string.',
+    description: 'Get detailed information about a database including its connection string and resource tier.',
   },
   {
     name: 'run_migration',
@@ -209,7 +209,7 @@ export const TOOL_METADATA: ToolMeta[] = [
   },
   {
     name: 'create_snapshot',
-    description: 'Create a pg_dump snapshot of a database, compressed and stored in R2.',
+    description: 'Create a pg_dump snapshot of a database, compressed and stored in R2. Snapshots are billed per snapshot-day.',
   },
   {
     name: 'restore_snapshot',
@@ -219,7 +219,7 @@ export const TOOL_METADATA: ToolMeta[] = [
   {
     name: 'destroy_database',
     description:
-      'Permanently destroy a database. A final safety snapshot is taken and is retrievable for 24 hours.',
+      'Permanently destroy a database. Final usage is reported to billing and a safety snapshot is taken (retrievable for 24 hours).',
   },
   {
     name: 'get_connstring',

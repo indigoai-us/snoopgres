@@ -42,7 +42,8 @@ export interface SkillResult {
 export interface CreateDatabaseInput {
   name: string;
   region?: string;
-  plan?: string;
+  /** Resource tier: 'starter' or 'pro'. Controls VM size, not billing model. */
+  tier?: string;
 }
 
 /** list_databases takes no input parameters. */
@@ -87,7 +88,7 @@ async function createDatabase(input: CreateDatabaseInput): Promise<SkillResult> 
       {
         name: input.name,
         region: (input.region ?? 'ord') as Region,
-        plan: (input.plan ?? 'starter') as Plan,
+        plan: (input.tier ?? 'starter') as Plan,
       },
     );
     return { ok: true, data: response.data };
@@ -204,17 +205,17 @@ export interface SkillDefinition {
 export const SKILLS: SkillDefinition[] = [
   {
     name: 'create_database',
-    description: 'Provision a new Postgres database. Returns the connection string on success.',
+    description: 'Provision a new Postgres database. Choose a resource tier (starter/pro) for VM size. All databases are usage-billed (compute hours, storage, snapshots). Returns the connection string on success.',
     execute: (input) => createDatabase(input as CreateDatabaseInput),
   },
   {
     name: 'list_databases',
-    description: 'List all databases for the authenticated user.',
+    description: 'List all databases for the authenticated user with their resource tier and status.',
     execute: (input) => listDatabases(input as ListDatabasesInput),
   },
   {
     name: 'get_info',
-    description: 'Get detailed information about a database including its connection string.',
+    description: 'Get detailed information about a database including its connection string and resource tier.',
     execute: (input) => getInfo(input as GetInfoInput),
   },
   {
@@ -224,7 +225,7 @@ export const SKILLS: SkillDefinition[] = [
   },
   {
     name: 'create_snapshot',
-    description: 'Create a pg_dump snapshot of a database, compressed and stored in R2.',
+    description: 'Create a pg_dump snapshot of a database, compressed and stored in R2. Snapshots are billed per snapshot-day.',
     execute: (input) => createSnapshot(input as CreateSnapshotInput),
   },
   {
@@ -234,7 +235,7 @@ export const SKILLS: SkillDefinition[] = [
   },
   {
     name: 'destroy_database',
-    description: 'Permanently destroy a database. A final safety snapshot is taken first.',
+    description: 'Permanently destroy a database. Final usage is reported to billing and a safety snapshot is taken (retrievable for 24 hours).',
     execute: (input) => destroyDatabase(input as DestroyDatabaseInput),
   },
   {

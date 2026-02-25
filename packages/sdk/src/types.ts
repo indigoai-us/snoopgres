@@ -76,9 +76,19 @@ export type {
   BillingPortalResponse,
   UpgradeTierRequest,
   UpgradeTierResponse,
-  UpgradePlanRequest,
-  UpgradePlanResponse,
 } from '@snoopgres/shared';
+
+/**
+ * Convenience alias: cost breakdown per usage dimension.
+ * Re-exports UsageCostBreakdown under a shorter name.
+ */
+export type { UsageCostBreakdown as UsageCost } from '@snoopgres/shared';
+
+/**
+ * Free tier remaining allowances for the current billing period.
+ * Alias for FreeTierLimits (used in BillingOverviewResponse.free_tier_remaining).
+ */
+export type { FreeTierLimits as FreeTierStatus } from '@snoopgres/shared';
 
 // ---------------------------------------------------------------------------
 // SDK-specific types
@@ -90,8 +100,8 @@ export type { SnoopgresClientOptions } from './client.js';
 export interface CreateOptions {
   /** Fly.io region (default: 'ord'). */
   region?: import('@snoopgres/shared').Region;
-  /** Database plan (default: 'starter'). */
-  plan?: import('@snoopgres/shared').Plan;
+  /** Resource tier: 'starter' (shared CPU, 256MB) or 'pro' (dedicated CPU, 1GB). Default: 'starter'. */
+  tier?: import('@snoopgres/shared').Plan;
 }
 
 /** Options for the `migrate` method. */

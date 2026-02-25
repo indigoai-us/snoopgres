@@ -50,8 +50,8 @@ export type {
   BillingPortalResponse,
   UpgradeTierRequest,
   UpgradeTierResponse,
-  UpgradePlanRequest,
-  UpgradePlanResponse,
+  UsageCost,
+  FreeTierStatus,
   // SDK-specific types
   SnoopgresClientOptions,
   CreateOptions,

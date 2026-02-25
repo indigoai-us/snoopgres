@@ -20,8 +20,8 @@ import type {
   PlanConfig,
   BillingOverviewResponse,
   BillingPortalResponse,
-  UpgradePlanRequest,
-  UpgradePlanResponse,
+  UpgradeTierRequest,
+  UpgradeTierResponse,
   DatabaseBillingSummary,
 } from '@snoopgres/shared';
 import {
@@ -174,7 +174,7 @@ export async function billingRoutes(app: FastifyInstance): Promise<void> {
    */
   app.post<{
     Params: { name: string };
-    Body: UpgradePlanRequest;
+    Body: UpgradeTierRequest;
   }>(
     '/billing/upgrade/:name',
     {
@@ -294,7 +294,7 @@ export async function billingRoutes(app: FastifyInstance): Promise<void> {
         'UPDATE databases SET plan = ?, updated_at = datetime(\'now\') WHERE id = ? AND user_id = ?',
       ).run(newTier, dbRow.id, user.userId);
 
-      const responseData: UpgradePlanResponse = {
+      const responseData: UpgradeTierResponse = {
         name,
         previous_tier: previousTier,
         new_tier: newTier,

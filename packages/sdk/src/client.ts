@@ -21,7 +21,11 @@ import type {
   CreateSnapshotResponse,
   ListSnapshotsResponse,
   RestoreSnapshotResponse,
+  BillingOverviewResponse,
+  BillingPortalResponse,
+  UpgradeTierResponse,
   ApiResponse,
+  Plan,
 } from '@snoopgres/shared';
 
 import type { ConnectionInfo, CreateOptions, MigrateOptions } from './types.js';
@@ -150,14 +154,14 @@ export class SnoopgresClient {
    * Create a new Postgres database.
    *
    * @param name - Database name (3-63 chars, lowercase, letters/numbers/hyphens).
-   * @param options - Region and plan configuration.
+   * @param options - Region and resource tier configuration.
    * @returns The created database details including the connection string.
    */
   async create(name: string, options?: CreateOptions): Promise<CreateDatabaseResponse> {
     const res = await this.post<ApiResponse<CreateDatabaseResponse>>('/databases', {
       name,
       region: options?.region ?? 'ord',
-      plan: options?.plan ?? 'starter',
+      plan: options?.tier ?? 'starter',
     });
     return res.data;
   }
@@ -292,6 +296,54 @@ export class SnoopgresClient {
   async destroy(name: string): Promise<DestroyDatabaseResponse> {
     const res = await this.del<ApiResponse<DestroyDatabaseResponse>>(
       `/databases/${encodeURIComponent(name)}?confirm=true`,
+    );
+    return res.data;
+  }
+
+  // -----------------------------------------------------------------------
+  // Billing (usage-based)
+  // -----------------------------------------------------------------------
+
+  /**
+   * Get the billing overview for the authenticated account.
+   *
+   * Returns per-database usage breakdown (compute hours, storage GB, snapshots),
+   * estimated cost, free tier credits, and account totals.
+   */
+  async billing(): Promise<BillingOverviewResponse> {
+    const res = await this.get<ApiResponse<BillingOverviewResponse>>(
+      '/billing',
+    );
+    return res.data;
+  }
+
+  /**
+   * Change a database's resource tier (starter or pro).
+   *
+   * Tier controls VM size and resources (CPU, RAM), not billing model.
+   * All databases are usage-billed regardless of tier. Pro tier has a higher
+   * compute hourly rate due to dedicated CPU.
+   *
+   * @param name - Database name.
+   * @param tier - Target resource tier ('starter' or 'pro').
+   * @returns The previous and new tier.
+   */
+  async upgradeTier(name: string, tier: Plan): Promise<UpgradeTierResponse> {
+    const res = await this.post<ApiResponse<UpgradeTierResponse>>(
+      `/billing/upgrade/${encodeURIComponent(name)}`,
+      { tier },
+    );
+    return res.data;
+  }
+
+  /**
+   * Get a URL to the Stripe billing portal where the user can manage
+   * payment methods, view invoices, and update subscription details.
+   */
+  async billingPortal(): Promise<BillingPortalResponse> {
+    const res = await this.post<ApiResponse<BillingPortalResponse>>(
+      '/billing/portal',
+      {},
     );
     return res.data;
   }

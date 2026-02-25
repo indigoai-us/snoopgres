@@ -247,3 +247,95 @@ export const DEFAULT_PLAN: Plan = 'starter';
 
 /** Version string — kept in sync across packages. */
 export const VERSION = '0.1.0';
+
+// ---------------------------------------------------------------------------
+// Billing types
+// ---------------------------------------------------------------------------
+
+/** Pricing for each plan (monthly, per database, in cents). */
+export interface PlanPricing {
+  /** Human-readable plan name. */
+  name: string;
+  /** Monthly price per database in cents. */
+  priceCents: number;
+  /** Approximate infrastructure cost in cents (for internal reference). */
+  costCents: number;
+  /** Description of what the plan includes. */
+  description: string;
+}
+
+/** Pricing map for all plans. */
+export const PLAN_PRICING: Record<Plan, PlanPricing> = {
+  starter: {
+    name: 'Starter',
+    priceCents: 300,
+    costCents: 150,
+    description: '256MB RAM, shared CPU, weekly snapshots, 7-day retention',
+  },
+  pro: {
+    name: 'Pro',
+    priceCents: 1200,
+    costCents: 700,
+    description: '1GB RAM, dedicated CPU, daily snapshots, 30-day retention',
+  },
+};
+
+/** Number of free starter databases allowed without a credit card. */
+export const FREE_TIER_STARTER_DBS = 1;
+
+/** Usage metrics tracked for billing. */
+export interface UsageMetrics {
+  /** Storage used in GB. */
+  storage_gb: number;
+  /** Compute hours consumed. */
+  compute_hours: number;
+  /** Number of snapshots stored. */
+  snapshot_count: number;
+}
+
+/** Summary of a single database's billing info. */
+export interface DatabaseBillingSummary {
+  name: string;
+  plan: Plan;
+  status: DatabaseStatus;
+  price_cents: number;
+  usage: UsageMetrics;
+}
+
+/** Response from the billing overview endpoint. */
+export interface BillingOverviewResponse {
+  /** Stripe customer ID. */
+  customer_id: string;
+  /** Current billing period start. */
+  period_start: string;
+  /** Current billing period end. */
+  period_end: string;
+  /** Per-database billing summaries. */
+  databases: DatabaseBillingSummary[];
+  /** Total amount due in cents. */
+  total_cents: number;
+  /** Whether the user is on the free tier. */
+  free_tier: boolean;
+  /** Next invoice date. */
+  next_invoice_date: string;
+}
+
+/** Response from the billing portal endpoint. */
+export interface BillingPortalResponse {
+  /** URL to the Stripe billing portal. */
+  url: string;
+}
+
+/** Request body for upgrading a database plan. */
+export interface UpgradePlanRequest {
+  /** Target plan to upgrade to. */
+  plan: Plan;
+}
+
+/** Response from upgrading a database plan. */
+export interface UpgradePlanResponse {
+  name: string;
+  previous_plan: Plan;
+  new_plan: Plan;
+  new_price_cents: number;
+}

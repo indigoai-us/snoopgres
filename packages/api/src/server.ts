@@ -19,6 +19,7 @@ import { authRoutes } from './auth/routes.js';
 import { databaseRoutes } from './routes/databases.js';
 import { migrationRoutes } from './routes/migrations.js';
 import { snapshotRoutes } from './routes/snapshots.js';
+import { billingRoutes } from './routes/billing.js';
 import type { AuthUser } from './auth/middleware.js';
 
 // Extend Fastify request with auth user context.
@@ -133,6 +134,9 @@ export async function buildServer() {
 
   // Snapshot routes (auth required).
   await app.register(snapshotRoutes);
+
+  // Billing routes (auth required).
+  await app.register(billingRoutes);
 
   // --- Graceful shutdown ---
   app.addHook('onClose', () => {

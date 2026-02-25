@@ -1,15 +1,16 @@
 /**
  * Stripe integration for snoopgres billing.
  *
- * Handles Stripe Customer creation on signup, subscription management,
- * and billing portal URL generation.
+ * Handles Stripe Customer creation on signup, metered subscription management
+ * with usage-based pricing (compute hours, storage GB, snapshots), and
+ * billing portal URL generation.
  *
  * Requires STRIPE_SECRET_KEY env var.
  */
 
 import { getDb } from '../db/sqlite.js';
-import type { Plan } from '@snoopgres/shared';
-import { PLAN_PRICING } from '@snoopgres/shared';
+import type { UsageDimension } from '@snoopgres/shared';
+import { USAGE_PRICING, USAGE_DIMENSIONS } from '@snoopgres/shared';
 
 // ---------------------------------------------------------------------------
 // Stripe API helpers (using raw fetch — avoids stripe SDK dependency)
@@ -132,7 +133,7 @@ export function getStripeCustomerId(userId: number): string | null {
 }
 
 // ---------------------------------------------------------------------------
-// Subscription management
+// Subscription management (usage-based metered billing)
 // ---------------------------------------------------------------------------
 
 interface StripeSubscription {
@@ -143,7 +144,7 @@ interface StripeSubscription {
   items: {
     data: Array<{
       id: string;
-      price: { id: string; unit_amount: number; recurring: { interval: string } };
+      price: { id: string; unit_amount: number | null; recurring: { interval: string; usage_type?: string } };
     }>;
   };
 }
@@ -167,88 +168,155 @@ export async function getActiveSubscription(
   return result.data[0] ?? null;
 }
 
+/** IDs for the 3 metered subscription items created per database. */
+export interface MeteredSubscriptionItems {
+  compute_hours_item_id: string;
+  storage_gb_item_id: string;
+  snapshot_count_item_id: string;
+}
+
 /**
- * Create or update a subscription for a database.
+ * Create metered subscription items for a new database.
  *
- * In snoopgres, each database is a line item on the customer's subscription.
- * When upgrading a DB, we update the price on the subscription item.
+ * Each database gets 3 subscription items (one per usage dimension):
+ * compute_hours, storage_gb, snapshot_count. All are metered with
+ * aggregate_usage: sum.
+ *
+ * If the customer has no active subscription, one is created with the
+ * first dimension's price, then the remaining two are added as items.
  */
-export async function createOrUpdateSubscriptionItem(
+export async function createMeteredSubscriptionItems(
   customerId: string,
-  plan: Plan,
-  _databaseName: string,
-): Promise<{ subscriptionId: string; itemId: string }> {
-  // Look up or create the Stripe Price for this plan.
-  const priceId = await ensureStripePriceId(plan);
+  databaseName: string,
+): Promise<{ subscriptionId: string; items: MeteredSubscriptionItems }> {
+  // Ensure all 3 metered prices exist.
+  const priceIds = await ensureUsageMeteredPrices();
 
   // Check for existing subscription.
   let subscription = await getActiveSubscription(customerId);
 
+  const itemIds: Record<UsageDimension, string> = {
+    compute_hours: '',
+    storage_gb: '',
+    snapshot_count: '',
+  };
+
   if (!subscription) {
-    // Create a new subscription with a single item.
+    // Create a new subscription with all 3 metered items.
+    const params: Record<string, string> = {
+      customer: customerId,
+    };
+
+    for (const [idx, dim] of USAGE_DIMENSIONS.entries()) {
+      const i = String(idx);
+      params[`items[${i}][price]`] = priceIds[dim];
+      params[`items[${i}][metadata][snoopgres_dimension]`] = dim;
+      params[`items[${i}][metadata][snoopgres_database]`] = databaseName;
+    }
+
     subscription = await stripeRequest<StripeSubscription>(
       'POST',
       '/subscriptions',
-      {
-        customer: customerId,
-        'items[0][price]': priceId,
-      },
+      params,
     );
 
-    const item = subscription.items.data[0];
-    if (!item) {
-      throw new Error('Stripe subscription created but has no items');
+    // Map the created items back to dimensions by matching price IDs.
+    for (const item of subscription.items.data) {
+      for (const dim of USAGE_DIMENSIONS) {
+        if (item.price.id === priceIds[dim]) {
+          itemIds[dim] = item.id;
+        }
+      }
     }
-
-    return {
-      subscriptionId: subscription.id,
-      itemId: item.id,
-    };
+  } else {
+    // Add 3 new items to existing subscription.
+    for (const dim of USAGE_DIMENSIONS) {
+      interface StripeSubscriptionItem {
+        id: string;
+        subscription: string;
+      }
+      const item = await stripeRequest<StripeSubscriptionItem>(
+        'POST',
+        '/subscription_items',
+        {
+          subscription: subscription.id,
+          price: priceIds[dim],
+          'metadata[snoopgres_dimension]': dim,
+          'metadata[snoopgres_database]': databaseName,
+        },
+      );
+      itemIds[dim] = item.id;
+    }
   }
-
-  // Add a new item to the existing subscription.
-  interface StripeSubscriptionItem {
-    id: string;
-    subscription: string;
-  }
-  const item = await stripeRequest<StripeSubscriptionItem>(
-    'POST',
-    '/subscription_items',
-    {
-      subscription: subscription.id,
-      price: priceId,
-    },
-  );
 
   return {
     subscriptionId: subscription.id,
-    itemId: item.id,
+    items: {
+      compute_hours_item_id: itemIds.compute_hours,
+      storage_gb_item_id: itemIds.storage_gb,
+      snapshot_count_item_id: itemIds.snapshot_count,
+    },
   };
 }
 
 /**
- * Update a subscription item's price (for plan upgrades).
+ * Cancel (remove) all metered subscription items for a destroyed database.
  */
-export async function updateSubscriptionItemPrice(
-  subscriptionItemId: string,
-  newPlan: Plan,
+export async function cancelMeteredSubscriptionItems(
+  items: MeteredSubscriptionItems,
 ): Promise<void> {
-  const priceId = await ensureStripePriceId(newPlan);
+  const ids = [
+    items.compute_hours_item_id,
+    items.storage_gb_item_id,
+    items.snapshot_count_item_id,
+  ];
 
-  await stripeRequest<unknown>('POST', `/subscription_items/${subscriptionItemId}`, {
-    price: priceId,
-    proration_behavior: 'create_prorations',
-  });
+  for (const itemId of ids) {
+    if (itemId) {
+      await stripeRequest<unknown>('DELETE', `/subscription_items/${itemId}`, {
+        proration_behavior: 'none',
+      });
+    }
+  }
+}
+
+/**
+ * Report usage to Stripe for a specific dimension and subscription item.
+ *
+ * @param subscriptionItemId - The Stripe subscription item ID.
+ * @param quantity - The quantity of usage to report (in the dimension's unit).
+ * @param timestamp - Unix timestamp for the usage record.
+ */
+export async function reportUsageRecord(
+  subscriptionItemId: string,
+  quantity: number,
+  timestamp?: number,
+): Promise<void> {
+  const params: Record<string, string> = {
+    quantity: String(Math.round(quantity)),
+    action: 'set',
+  };
+
+  if (timestamp) {
+    params['timestamp'] = String(timestamp);
+  }
+
+  await stripeRequest<unknown>(
+    'POST',
+    `/subscription_items/${subscriptionItemId}/usage_records`,
+    params,
+  );
 }
 
 // ---------------------------------------------------------------------------
-// Price management
+// Price management (usage-based metered prices)
 // ---------------------------------------------------------------------------
 
 interface StripePrice {
   id: string;
-  unit_amount: number;
-  recurring: { interval: string };
+  unit_amount: number | null;
+  unit_amount_decimal: string | null;
+  recurring: { interval: string; usage_type?: string };
   metadata: Record<string, string>;
 }
 
@@ -257,16 +325,37 @@ interface StripePriceList {
 }
 
 /**
- * Ensure a Stripe Price object exists for a given plan.
- * Uses metadata lookup to find existing prices, creates if missing.
+ * Ensure Stripe Products and metered Prices exist for all 3 usage dimensions.
+ *
+ * Creates Products and Prices as needed. Prices are metered (usage_type: metered)
+ * with aggregate_usage: sum, billed monthly.
+ *
+ * @returns Map of dimension -> Stripe Price ID.
  */
-async function ensureStripePriceId(plan: Plan): Promise<string> {
-  const pricing = PLAN_PRICING[plan];
+export async function ensureUsageMeteredPrices(): Promise<Record<UsageDimension, string>> {
+  const result: Record<UsageDimension, string> = {
+    compute_hours: '',
+    storage_gb: '',
+    snapshot_count: '',
+  };
 
-  // Search for existing price with our metadata tag.
+  for (const dim of USAGE_DIMENSIONS) {
+    result[dim] = await ensureMeteredPriceForDimension(dim);
+  }
+
+  return result;
+}
+
+/**
+ * Ensure a metered Stripe Price exists for a single usage dimension.
+ */
+async function ensureMeteredPriceForDimension(dim: UsageDimension): Promise<string> {
+  const pricing = USAGE_PRICING[dim];
+
+  // Search for existing price by lookup key.
   const existing = await stripeRequest<StripePriceList>(
     'GET',
-    `/prices?lookup_keys[]=${encodeURIComponent(`snoopgres_${plan}`)}`,
+    `/prices?lookup_keys[]=${encodeURIComponent(pricing.stripeLookupKey)}`,
   );
 
   if (existing.data.length > 0 && existing.data[0]) {
@@ -280,29 +369,34 @@ async function ensureStripePriceId(plan: Plan): Promise<string> {
   );
 
   const found = byMetadata.data.find(
-    (p) => p.metadata['snoopgres_plan'] === plan,
+    (p) => p.metadata['snoopgres_dimension'] === dim,
   );
 
   if (found) {
     return found.id;
   }
 
-  // Create a new product and price.
+  // Create a new product and metered price.
   interface StripeProduct {
     id: string;
   }
   const product = await stripeRequest<StripeProduct>('POST', '/products', {
-    name: `Snoopgres ${pricing.name} (per DB)`,
-    'metadata[snoopgres_plan]': plan,
+    name: pricing.productName,
+    'metadata[snoopgres_dimension]': dim,
+    unit_label: pricing.unit,
   });
 
+  // Stripe metered prices: unit_amount_decimal for sub-cent precision.
+  // Price is in cents per unit (e.g., 2 cents per compute hour).
   const price = await stripeRequest<StripePrice>('POST', '/prices', {
     product: product.id,
-    unit_amount: String(pricing.priceCents),
     currency: 'usd',
     'recurring[interval]': 'month',
-    lookup_key: `snoopgres_${plan}`,
-    'metadata[snoopgres_plan]': plan,
+    'recurring[usage_type]': 'metered',
+    'recurring[aggregate_usage]': 'sum',
+    unit_amount_decimal: String(pricing.priceCentsPerUnit),
+    lookup_key: pricing.stripeLookupKey,
+    'metadata[snoopgres_dimension]': dim,
   });
 
   return price.id;

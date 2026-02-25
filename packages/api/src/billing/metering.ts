@@ -3,11 +3,13 @@
  *
  * Tracks storage GB, compute hours, and snapshot count per database.
  * Metrics are derived from database state and snapshot records.
+ *
+ * With usage-based billing, costs are calculated from actual usage
+ * rather than fixed per-plan prices. See plans.ts for cost calculation.
  */
 
 import { getDb } from '../db/sqlite.js';
 import type { UsageMetrics, Plan, DatabaseStatus } from '@snoopgres/shared';
-import { PLAN_PRICING } from '@snoopgres/shared';
 
 /** Database row shape for usage queries. */
 interface DatabaseUsageRow {
@@ -109,42 +111,27 @@ export function getAllDatabaseUsage(
 }
 
 /**
- * Calculate the total monthly cost in cents for a user.
+ * Get aggregate usage across all databases for a user.
  *
- * Sums up per-database plan prices. The free tier (1 starter DB) is
- * handled by not charging for the first starter DB if the user qualifies.
+ * Sums compute_hours, storage_gb, and snapshot_count across all active databases.
+ * Used for free tier calculations and account-level billing summaries.
  */
-export function calculateMonthlyCostCents(
-  userId: number,
-  freeTierActive: boolean,
-): number {
-  const db = getDb();
+export function getAggregateUsage(userId: number): UsageMetrics {
+  const usageMap = getAllDatabaseUsage(userId);
 
-  const databases = db
-    .prepare(
-      `SELECT plan FROM databases
-       WHERE user_id = ? AND status != 'error'
-       ORDER BY created_at ASC`,
-    )
-    .all(userId) as Array<{ plan: string }>;
+  let totalCompute = 0;
+  let totalStorage = 0;
+  let totalSnapshots = 0;
 
-  let totalCents = 0;
-  let starterCount = 0;
-
-  for (const row of databases) {
-    const plan = row.plan as Plan;
-    const price = PLAN_PRICING[plan].priceCents;
-
-    if (plan === 'starter') {
-      starterCount++;
-      // Free tier: first starter DB is free.
-      if (freeTierActive && starterCount === 1) {
-        continue;
-      }
-    }
-
-    totalCents += price;
+  for (const [, entry] of usageMap) {
+    totalCompute += entry.usage.compute_hours;
+    totalStorage += entry.usage.storage_gb;
+    totalSnapshots += entry.usage.snapshot_count;
   }
 
-  return totalCents;
+  return {
+    compute_hours: Math.round(totalCompute * 100) / 100,
+    storage_gb: Math.round(totalStorage * 100) / 100,
+    snapshot_count: totalSnapshots,
+  };
 }

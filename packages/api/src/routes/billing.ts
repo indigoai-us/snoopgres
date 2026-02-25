@@ -1,8 +1,8 @@
 /**
  * Billing routes.
  *
- * GET    /billing           — Billing overview (plan, usage, next invoice).
- * POST   /billing/upgrade/:name — Upgrade a database to a new plan.
+ * GET    /billing           — Billing overview (usage, costs, free tier).
+ * POST   /billing/upgrade/:name — Change a database resource tier.
  * POST   /billing/portal    — Get a Stripe billing portal URL.
  *
  * All routes require API key authentication.
@@ -12,7 +12,7 @@ import type { FastifyInstance } from 'fastify';
 import { requireAuth } from '../auth/middleware.js';
 import { getDb } from '../db/sqlite.js';
 import {
-  PLAN_PRICING,
+  RESOURCE_TIERS,
 } from '@snoopgres/shared';
 import type {
   Plan,
@@ -27,11 +27,9 @@ import {
   getStripeCustomerId,
   createBillingPortalUrl,
   getUpcomingInvoice,
-  createOrUpdateSubscriptionItem,
-  updateSubscriptionItemPrice,
 } from '../billing/stripe.js';
-import { isFreeTierEligible } from '../billing/plans.js';
-import { getAllDatabaseUsage, calculateMonthlyCostCents } from '../billing/metering.js';
+import { calculateUsageCost, getFreeTierLimits } from '../billing/plans.js';
+import { getAllDatabaseUsage } from '../billing/metering.js';
 
 /** Row shape for database queries with billing-relevant fields. */
 interface DatabaseBillingRow {
@@ -48,14 +46,14 @@ export async function billingRoutes(app: FastifyInstance): Promise<void> {
   /**
    * GET /billing — Billing overview.
    *
-   * Shows current plan, per-database usage, and next invoice info.
+   * Shows usage-based billing: per-database usage, costs, and free tier status.
    */
   app.get(
     '/billing',
     {
       preHandler: [requireAuth],
       schema: {
-        description: 'Get billing overview: plan details, usage, and next invoice.',
+        description: 'Get billing overview: usage, costs, and free tier status.',
         tags: ['billing'],
         security: [{ apiKey: [] }],
         response: {
@@ -69,8 +67,8 @@ export async function billingRoutes(app: FastifyInstance): Promise<void> {
                   period_start: { type: 'string' as const },
                   period_end: { type: 'string' as const },
                   databases: { type: 'array' as const },
-                  total_cents: { type: 'number' as const },
-                  free_tier: { type: 'boolean' as const },
+                  account_totals: { type: 'object' as const },
+                  free_tier_remaining: { type: 'object' as const },
                   next_invoice_date: { type: 'string' as const },
                 },
               },
@@ -97,33 +95,41 @@ export async function billingRoutes(app: FastifyInstance): Promise<void> {
         user.email,
       );
 
-      const freeTier = isFreeTierEligible(user.userId);
       const usageMap = getAllDatabaseUsage(user.userId);
-      const totalCents = calculateMonthlyCostCents(user.userId, freeTier);
 
-      // Build per-database billing summaries.
+      // Build per-database billing summaries with usage-based costs.
       const databases: DatabaseBillingSummary[] = [];
-      let starterCount = 0;
+      let freeTierRemaining = getFreeTierLimits();
+      let grossCents = 0;
+      let freeTierCreditCents = 0;
 
       for (const [, dbUsage] of usageMap) {
-        let priceCents = PLAN_PRICING[dbUsage.plan].priceCents;
+        const { cost, freeTierApplied, freeTierAfter } = calculateUsageCost(
+          dbUsage.usage,
+          freeTierRemaining,
+        );
 
-        // Free tier: first starter DB is free.
-        if (dbUsage.plan === 'starter') {
-          starterCount++;
-          if (freeTier && starterCount === 1) {
-            priceCents = 0;
-          }
-        }
+        // Calculate what the cost would have been without free tier.
+        const { cost: grossCost } = calculateUsageCost(
+          dbUsage.usage,
+          { compute_hours: 0, storage_gb: 0, snapshot_count: 0 },
+        );
+
+        grossCents += grossCost.total_cents;
+        freeTierCreditCents += grossCost.total_cents - cost.total_cents;
+        freeTierRemaining = freeTierAfter;
 
         databases.push({
           name: dbUsage.name,
           plan: dbUsage.plan,
           status: dbUsage.status,
-          price_cents: priceCents,
           usage: dbUsage.usage,
+          cost,
+          free_tier_applied: freeTierApplied,
         });
       }
+
+      const netCents = grossCents - freeTierCreditCents;
 
       // Get upcoming invoice from Stripe for period info.
       const upcoming = await getUpcomingInvoice(customerId);
@@ -144,8 +150,12 @@ export async function billingRoutes(app: FastifyInstance): Promise<void> {
         period_start: periodStart,
         period_end: periodEnd,
         databases,
-        total_cents: totalCents,
-        free_tier: freeTier,
+        account_totals: {
+          gross_cents: Math.round(grossCents * 100) / 100,
+          free_tier_credit_cents: Math.round(freeTierCreditCents * 100) / 100,
+          net_cents: Math.round(netCents * 100) / 100,
+        },
+        free_tier_remaining: freeTierRemaining,
         next_invoice_date: nextInvoiceDate,
       };
 
@@ -154,9 +164,10 @@ export async function billingRoutes(app: FastifyInstance): Promise<void> {
   );
 
   /**
-   * POST /billing/upgrade/:name — Upgrade a database plan.
+   * POST /billing/upgrade/:name — Change a database resource tier.
    *
-   * Upgrades the given database to the specified plan (e.g., starter -> pro).
+   * Changes the resource tier (starter/pro) which affects VM size.
+   * Billing remains usage-based — tier only affects resource allocation.
    */
   app.post<{
     Params: { name: string };
@@ -166,7 +177,7 @@ export async function billingRoutes(app: FastifyInstance): Promise<void> {
     {
       preHandler: [requireAuth],
       schema: {
-        description: 'Upgrade a database to a new plan.',
+        description: 'Change a database resource tier (starter/pro).',
         tags: ['billing'],
         security: [{ apiKey: [] }],
         params: {
@@ -178,12 +189,12 @@ export async function billingRoutes(app: FastifyInstance): Promise<void> {
         },
         body: {
           type: 'object' as const,
-          required: ['plan'],
+          required: ['tier'],
           properties: {
-            plan: {
+            tier: {
               type: 'string' as const,
               enum: ['starter', 'pro'],
-              description: 'Target plan',
+              description: 'Target resource tier',
             },
           },
         },
@@ -195,9 +206,8 @@ export async function billingRoutes(app: FastifyInstance): Promise<void> {
                 type: 'object' as const,
                 properties: {
                   name: { type: 'string' as const },
-                  previous_plan: { type: 'string' as const },
-                  new_plan: { type: 'string' as const },
-                  new_price_cents: { type: 'number' as const },
+                  previous_tier: { type: 'string' as const },
+                  new_tier: { type: 'string' as const },
                 },
               },
             },
@@ -226,10 +236,7 @@ export async function billingRoutes(app: FastifyInstance): Promise<void> {
       const user = request.authUser!;
 
       const { name } = request.params;
-      const { plan: newPlan } = request.body;
-
-      // Fastify schema validation ensures plan is 'starter' | 'pro'.
-      // No runtime check needed — the enum constraint handles it.
+      const { tier: newTier } = request.body;
 
       const db = getDb();
 
@@ -248,53 +255,26 @@ export async function billingRoutes(app: FastifyInstance): Promise<void> {
         });
       }
 
-      const previousPlan = dbRow.plan as Plan;
+      const previousTier = dbRow.plan as Plan;
 
-      if (previousPlan === newPlan) {
+      if (previousTier === newTier) {
         return reply.status(400).send({
-          error: `Database "${name}" is already on the ${newPlan} plan.`,
-          code: 'PLAN_ALREADY_SET',
+          error: `Database "${name}" is already on the ${RESOURCE_TIERS[newTier].name} tier.`,
+          code: 'TIER_ALREADY_SET',
           statusCode: 400,
         });
       }
 
-      // Ensure Stripe customer exists.
-      const customerId = await ensureStripeCustomer(
-        user.userId,
-        user.email,
-      );
-
-      // Update Stripe subscription.
-      if (dbRow.stripe_subscription_item_id) {
-        // Update existing subscription item.
-        await updateSubscriptionItemPrice(
-          dbRow.stripe_subscription_item_id,
-          newPlan,
-        );
-      } else {
-        // Create a new subscription item for this database.
-        const result = await createOrUpdateSubscriptionItem(
-          customerId,
-          newPlan,
-          name,
-        );
-
-        // Store the subscription item ID for future updates.
-        db.prepare(
-          'UPDATE databases SET stripe_subscription_item_id = ?, updated_at = datetime(\'now\') WHERE id = ?',
-        ).run(result.itemId, dbRow.id);
-      }
-
-      // Update the plan in our database.
+      // Update the tier in our database. Fly.io machine resize will happen
+      // in a later story (UB-003).
       db.prepare(
         'UPDATE databases SET plan = ?, updated_at = datetime(\'now\') WHERE id = ? AND user_id = ?',
-      ).run(newPlan, dbRow.id, user.userId);
+      ).run(newTier, dbRow.id, user.userId);
 
       const responseData: UpgradePlanResponse = {
         name,
-        previous_plan: previousPlan,
-        new_plan: newPlan,
-        new_price_cents: PLAN_PRICING[newPlan].priceCents,
+        previous_tier: previousTier,
+        new_tier: newTier,
       };
 
       return reply.send({ data: responseData });

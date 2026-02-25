@@ -2,15 +2,15 @@
  * snoopgres billing — Manage billing and usage.
  *
  * Subcommands:
- *   billing               — Show current plan, usage, and next invoice.
- *   billing upgrade <name> --plan <plan> — Upgrade a database to a new plan.
+ *   billing               — Show usage, costs, and free tier status.
+ *   billing upgrade <name> --tier <tier> — Change a database resource tier.
  *   billing portal        — Print Stripe billing portal URL.
  */
 
 import type { Command } from 'commander';
 import { getAuthed, postAuthed } from '../api-client.js';
 import { output, info, fail } from '../output.js';
-import { ExitCode, PLAN_PRICING } from '@snoopgres/shared';
+import { ExitCode, RESOURCE_TIERS } from '@snoopgres/shared';
 import type {
   ApiResponse,
   BillingOverviewResponse,
@@ -33,12 +33,19 @@ function pad(text: string, width: number): string {
 function formatOverview(data: BillingOverviewResponse): string {
   const lines: string[] = [''];
 
-  if (data.free_tier) {
-    lines.push('  Plan: Free Tier (1 starter DB included)');
-  }
   lines.push(`  Billing Period: ${data.period_start.slice(0, 10)} to ${data.period_end.slice(0, 10)}`);
   lines.push(`  Next Invoice:   ${data.next_invoice_date.slice(0, 10)}`);
-  lines.push(`  Total:          ${formatCents(data.total_cents)}/mo`);
+  lines.push(`  Total:          ${formatCents(data.account_totals.net_cents)}/mo`);
+
+  if (data.account_totals.free_tier_credit_cents > 0) {
+    lines.push(`  Free Tier Credit: -${formatCents(data.account_totals.free_tier_credit_cents)}`);
+  }
+
+  lines.push('');
+
+  // Free tier remaining
+  const ft = data.free_tier_remaining;
+  lines.push(`  Free tier: ${String(ft.compute_hours)}/${String(100)} compute hrs, ${String(ft.storage_gb)}/${String(1)} GB storage, ${String(ft.snapshot_count)}/${String(10)} snapshots remaining`);
   lines.push('');
 
   if (data.databases.length === 0) {
@@ -56,16 +63,16 @@ function formatOverview(data: BillingOverviewResponse): string {
 
 /** Format the per-database billing table. */
 function formatDatabaseTable(databases: DatabaseBillingSummary[]): string {
-  const header = `  ${pad('DATABASE', 20)} ${pad('PLAN', 10)} ${pad('PRICE', 10)} ${pad('STORAGE', 10)} ${pad('COMPUTE', 12)} SNAPSHOTS`;
+  const header = `  ${pad('DATABASE', 20)} ${pad('TIER', 10)} ${pad('EST. COST', 10)} ${pad('STORAGE', 10)} ${pad('COMPUTE', 12)} SNAPSHOTS`;
   const separator = `  ${'-'.repeat(header.length - 2)}`;
 
   const rows = databases.map((db) => {
-    const price = db.price_cents === 0 ? 'free' : formatCents(db.price_cents);
+    const cost = db.cost.total_cents === 0 ? 'free' : formatCents(db.cost.total_cents);
     const storage = `${String(db.usage.storage_gb)} GB`;
     const compute = `${String(db.usage.compute_hours)} hrs`;
     const snapshots = String(db.usage.snapshot_count);
 
-    return `  ${pad(db.name, 20)} ${pad(db.plan, 10)} ${pad(price, 10)} ${pad(storage, 10)} ${pad(compute, 12)} ${snapshots}`;
+    return `  ${pad(db.name, 20)} ${pad(db.plan, 10)} ${pad(cost, 10)} ${pad(storage, 10)} ${pad(compute, 12)} ${snapshots}`;
   });
 
   return [header, separator, ...rows].join('\n');
@@ -91,47 +98,48 @@ export function registerBilling(program: Command): void {
     }
   });
 
-  // billing upgrade <name> --plan <plan>
+  // billing upgrade <name> --tier <tier>
   billing
     .command('upgrade <name>')
-    .description('Upgrade a database to a new plan')
+    .description('Change a database resource tier')
     .requiredOption(
-      '-p, --plan <plan>',
-      'Target plan: starter or pro',
+      '-t, --tier <tier>',
+      'Target resource tier: starter or pro',
     )
-    .action(async (name: string, opts: { plan: string }) => {
-      const { plan } = opts;
+    .action(async (name: string, opts: { tier: string }) => {
+      const { tier } = opts;
 
       // Client-side validation.
-      const validPlans = ['starter', 'pro'];
-      if (!validPlans.includes(plan)) {
+      const validTiers = ['starter', 'pro'];
+      if (!validTiers.includes(tier)) {
         fail(
-          `Invalid plan "${plan}". Valid plans: ${validPlans.join(', ')}`,
+          `Invalid tier "${tier}". Valid tiers: ${validTiers.join(', ')}`,
           ExitCode.ERROR,
         );
       }
 
-      info(`Upgrading database "${name}" to ${plan} plan...`);
+      info(`Changing database "${name}" to ${tier} tier...`);
 
       try {
         const response = await postAuthed<ApiResponse<UpgradePlanResponse>>(
           `/billing/upgrade/${encodeURIComponent(name)}`,
-          { plan },
+          { tier },
         );
 
         const result = response.data;
-        const pricing = PLAN_PRICING[result.new_plan];
+        const tierInfo = RESOURCE_TIERS[result.new_tier];
 
         output(
           result,
           [
             '',
-            `  Database "${result.name}" upgraded successfully!`,
+            `  Database "${result.name}" tier changed successfully!`,
             '',
-            `  Previous plan: ${result.previous_plan}`,
-            `  New plan:      ${result.new_plan}`,
-            `  New price:     ${formatCents(result.new_price_cents)}/mo`,
-            `  Includes:      ${pricing.description}`,
+            `  Previous tier: ${result.previous_tier}`,
+            `  New tier:      ${result.new_tier}`,
+            `  Includes:      ${tierInfo.description}`,
+            '',
+            '  Note: All databases are billed on usage (compute hours, storage, snapshots).',
             '',
           ].join('\n'),
         );

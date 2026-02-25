@@ -249,39 +249,103 @@ export const DEFAULT_PLAN: Plan = 'starter';
 export const VERSION = '0.1.0';
 
 // ---------------------------------------------------------------------------
-// Billing types
+// Billing types — usage-based pricing model
 // ---------------------------------------------------------------------------
 
-/** Pricing for each plan (monthly, per database, in cents). */
-export interface PlanPricing {
-  /** Human-readable plan name. */
-  name: string;
-  /** Monthly price per database in cents. */
-  priceCents: number;
-  /** Approximate infrastructure cost in cents (for internal reference). */
-  costCents: number;
-  /** Description of what the plan includes. */
-  description: string;
+/** Usage dimensions that are metered and billed. */
+export type UsageDimension = 'compute_hours' | 'storage_gb' | 'snapshot_count';
+
+/** Pricing for a single usage dimension. */
+export interface DimensionPricing {
+  /** Stripe product name for this dimension. */
+  productName: string;
+  /** Unit for display (e.g., "hour", "GB-mo", "snapshot-day"). */
+  unit: string;
+  /** Infrastructure cost per unit in cents. */
+  costCentsPerUnit: number;
+  /** Customer price per unit in cents (cost + margin). */
+  priceCentsPerUnit: number;
+  /** Stripe lookup key for this dimension's metered price. */
+  stripeLookupKey: string;
 }
 
-/** Pricing map for all plans. */
-export const PLAN_PRICING: Record<Plan, PlanPricing> = {
-  starter: {
-    name: 'Starter',
-    priceCents: 300,
-    costCents: 150,
-    description: '256MB RAM, shared CPU, weekly snapshots, 7-day retention',
+/** Usage pricing map for all dimensions. */
+export type UsagePricing = Record<UsageDimension, DimensionPricing>;
+
+/**
+ * Usage-based pricing: cost + margin per dimension.
+ *
+ * - compute_hours: $0.015/hr cost, $0.02/hr price (~33% margin)
+ * - storage_gb: $0.10/GB-mo cost, $0.15/GB-mo price (50% margin)
+ * - snapshot_count: $0.005/snapshot-day cost, $0.008/snapshot-day price (60% margin)
+ */
+export const USAGE_PRICING: UsagePricing = {
+  compute_hours: {
+    productName: 'Snoopgres Compute Hours',
+    unit: 'hour',
+    costCentsPerUnit: 1.5,
+    priceCentsPerUnit: 2,
+    stripeLookupKey: 'snoopgres_compute_hours',
   },
-  pro: {
-    name: 'Pro',
-    priceCents: 1200,
-    costCents: 700,
-    description: '1GB RAM, dedicated CPU, daily snapshots, 30-day retention',
+  storage_gb: {
+    productName: 'Snoopgres Storage (GB-month)',
+    unit: 'GB-mo',
+    costCentsPerUnit: 10,
+    priceCentsPerUnit: 15,
+    stripeLookupKey: 'snoopgres_storage_gb',
+  },
+  snapshot_count: {
+    productName: 'Snoopgres Snapshots (per day)',
+    unit: 'snapshot-day',
+    costCentsPerUnit: 0.5,
+    priceCentsPerUnit: 0.8,
+    stripeLookupKey: 'snoopgres_snapshot_count',
   },
 };
 
-/** Number of free starter databases allowed without a credit card. */
-export const FREE_TIER_STARTER_DBS = 1;
+/** All usage dimensions in iteration order. */
+export const USAGE_DIMENSIONS: readonly UsageDimension[] = [
+  'compute_hours',
+  'storage_gb',
+  'snapshot_count',
+] as const;
+
+/** Free tier limits per account per billing period. */
+export interface FreeTierLimits {
+  /** Free compute hours per month. */
+  compute_hours: number;
+  /** Free storage in GB per month. */
+  storage_gb: number;
+  /** Free snapshots per month. */
+  snapshot_count: number;
+}
+
+/** Free tier: first 100 compute hours, 1 GB storage, 10 snapshots per month. */
+export const FREE_TIER_LIMITS: FreeTierLimits = {
+  compute_hours: 100,
+  storage_gb: 1,
+  snapshot_count: 10,
+};
+
+/** Resource tier description (starter/pro define VM size, not billing plan). */
+export interface ResourceTierInfo {
+  /** Human-readable tier name. */
+  name: string;
+  /** Description of what the tier provides. */
+  description: string;
+}
+
+/** Resource tier descriptions. Plans are resource tiers, not billing plans. */
+export const RESOURCE_TIERS: Record<Plan, ResourceTierInfo> = {
+  starter: {
+    name: 'Starter',
+    description: 'Shared CPU, 256MB RAM, weekly snapshots, 7-day retention',
+  },
+  pro: {
+    name: 'Pro',
+    description: 'Dedicated CPU, 1GB RAM, daily snapshots, 30-day retention',
+  },
+};
 
 /** Usage metrics tracked for billing. */
 export interface UsageMetrics {
@@ -293,16 +357,32 @@ export interface UsageMetrics {
   snapshot_count: number;
 }
 
-/** Summary of a single database's billing info. */
+/** Cost breakdown per usage dimension in cents. */
+export interface UsageCostBreakdown {
+  compute_cents: number;
+  storage_cents: number;
+  snapshot_cents: number;
+  total_cents: number;
+}
+
+/** Free tier amounts applied to a database or account. */
+export interface FreeTierApplied {
+  compute_hours: number;
+  storage_gb: number;
+  snapshot_count: number;
+}
+
+/** Summary of a single database's billing info (usage-based). */
 export interface DatabaseBillingSummary {
   name: string;
   plan: Plan;
   status: DatabaseStatus;
-  price_cents: number;
   usage: UsageMetrics;
+  cost: UsageCostBreakdown;
+  free_tier_applied: FreeTierApplied;
 }
 
-/** Response from the billing overview endpoint. */
+/** Response from the billing overview endpoint (usage-based). */
 export interface BillingOverviewResponse {
   /** Stripe customer ID. */
   customer_id: string;
@@ -312,10 +392,14 @@ export interface BillingOverviewResponse {
   period_end: string;
   /** Per-database billing summaries. */
   databases: DatabaseBillingSummary[];
-  /** Total amount due in cents. */
-  total_cents: number;
-  /** Whether the user is on the free tier. */
-  free_tier: boolean;
+  /** Account totals. */
+  account_totals: {
+    gross_cents: number;
+    free_tier_credit_cents: number;
+    net_cents: number;
+  };
+  /** Free tier remaining for the current period. */
+  free_tier_remaining: FreeTierLimits;
   /** Next invoice date. */
   next_invoice_date: string;
 }
@@ -326,16 +410,29 @@ export interface BillingPortalResponse {
   url: string;
 }
 
-/** Request body for upgrading a database plan. */
-export interface UpgradePlanRequest {
-  /** Target plan to upgrade to. */
-  plan: Plan;
+/** Request body for changing a database resource tier. */
+export interface UpgradeTierRequest {
+  /** Target resource tier. */
+  tier: Plan;
 }
 
-/** Response from upgrading a database plan. */
-export interface UpgradePlanResponse {
+/** Response from changing a database resource tier. */
+export interface UpgradeTierResponse {
   name: string;
-  previous_plan: Plan;
-  new_plan: Plan;
-  new_price_cents: number;
+  previous_tier: Plan;
+  new_tier: Plan;
 }
+
+// ---------------------------------------------------------------------------
+// Legacy billing type aliases (for consumers migrating in later stories)
+// ---------------------------------------------------------------------------
+
+/**
+ * @deprecated Use UpgradeTierRequest instead. Will be removed in a future story.
+ */
+export type UpgradePlanRequest = UpgradeTierRequest;
+
+/**
+ * @deprecated Use UpgradeTierResponse instead. Will be removed in a future story.
+ */
+export type UpgradePlanResponse = UpgradeTierResponse;

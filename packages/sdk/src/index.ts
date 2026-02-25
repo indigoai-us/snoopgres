@@ -30,19 +30,27 @@ export type {
   RunMigrationsRequest,
   MigrationFile,
   MigrationStatusRequest,
-  UpgradePlanRequest,
   // Database detail types
   DatabaseSummary,
   DatabaseInfo,
   // Migration types
   MigrationRecord,
   MigrationStatusResponse,
-  // Billing types
-  PlanPricing,
+  // Billing types (usage-based)
+  UsageDimension,
+  DimensionPricing,
+  UsagePricing,
+  FreeTierLimits,
+  ResourceTierInfo,
   UsageMetrics,
+  UsageCostBreakdown,
+  FreeTierApplied,
   DatabaseBillingSummary,
   BillingOverviewResponse,
   BillingPortalResponse,
+  UpgradeTierRequest,
+  UpgradeTierResponse,
+  UpgradePlanRequest,
   UpgradePlanResponse,
   // SDK-specific types
   SnoopgresClientOptions,

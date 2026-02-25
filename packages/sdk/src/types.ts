@@ -44,7 +44,6 @@ export type {
   RunMigrationsRequest,
   MigrationFile,
   MigrationStatusRequest,
-  UpgradePlanRequest,
 } from '@snoopgres/shared';
 
 // ---------------------------------------------------------------------------
@@ -60,15 +59,24 @@ export type { DatabaseSummary, DatabaseInfo } from '@snoopgres/shared';
 export type { MigrationRecord, MigrationStatusResponse } from '@snoopgres/shared';
 
 // ---------------------------------------------------------------------------
-// Billing types
+// Billing types (usage-based)
 // ---------------------------------------------------------------------------
 
 export type {
-  PlanPricing,
+  UsageDimension,
+  DimensionPricing,
+  UsagePricing,
+  FreeTierLimits,
+  ResourceTierInfo,
   UsageMetrics,
+  UsageCostBreakdown,
+  FreeTierApplied,
   DatabaseBillingSummary,
   BillingOverviewResponse,
   BillingPortalResponse,
+  UpgradeTierRequest,
+  UpgradeTierResponse,
+  UpgradePlanRequest,
   UpgradePlanResponse,
 } from '@snoopgres/shared';
 

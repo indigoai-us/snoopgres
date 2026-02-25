@@ -11,7 +11,7 @@
 import { getApiKey } from './config.js';
 
 /** Base URL for the snoopgres API. Override with SNOOPGRES_API_URL env var. */
-const DEFAULT_API_URL = 'http://127.0.0.1:3100';
+const DEFAULT_API_URL = 'https://snoopgres-db-engine.fly.dev';
 
 function getBaseUrl(): string {
   return process.env['SNOOPGRES_API_URL'] ?? DEFAULT_API_URL;

@@ -70,8 +70,22 @@ export async function billingRoutes(app: FastifyInstance): Promise<void> {
                   period_start: { type: 'string' as const },
                   period_end: { type: 'string' as const },
                   databases: { type: 'array' as const },
-                  account_totals: { type: 'object' as const },
-                  free_tier_remaining: { type: 'object' as const },
+                  account_totals: {
+                    type: 'object' as const,
+                    properties: {
+                      gross_cents: { type: 'number' as const },
+                      free_tier_credit_cents: { type: 'number' as const },
+                      net_cents: { type: 'number' as const },
+                    },
+                  },
+                  free_tier_remaining: {
+                    type: 'object' as const,
+                    properties: {
+                      compute_hours: { type: 'number' as const },
+                      storage_gb: { type: 'number' as const },
+                      snapshot_count: { type: 'number' as const },
+                    },
+                  },
                   next_invoice_date: { type: 'string' as const },
                 },
               },

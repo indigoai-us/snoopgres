@@ -32,23 +32,23 @@ function pad(text: string, width: number): string {
 /** Format a billing overview as a human-readable table. */
 function formatOverview(data: BillingOverviewResponse): string {
   const lines: string[] = [''];
-  const totals = data.account_totals;
+  const totals = data.account_totals ?? { gross_cents: 0, free_tier_credit_cents: 0, net_cents: 0 };
 
   lines.push(`  Billing Period: ${data.period_start.slice(0, 10)} to ${data.period_end.slice(0, 10)}`);
   lines.push(`  Next Invoice:   ${data.next_invoice_date.slice(0, 10)}`);
   lines.push('');
 
   // Account totals: gross, free tier credit, net
-  lines.push(`  Gross Cost:       ${formatCents(totals.gross_cents)}`);
-  if (totals.free_tier_credit_cents > 0) {
+  lines.push(`  Gross Cost:       ${formatCents(totals.gross_cents ?? 0)}`);
+  if ((totals.free_tier_credit_cents ?? 0) > 0) {
     lines.push(`  Free Tier Credit: -${formatCents(totals.free_tier_credit_cents)}`);
   }
-  lines.push(`  Net Cost:          ${formatCents(totals.net_cents)}/mo`);
+  lines.push(`  Net Cost:          ${formatCents(totals.net_cents ?? 0)}/mo`);
   lines.push('');
 
   // Free tier remaining
-  const ft = data.free_tier_remaining;
-  lines.push(`  Free tier: ${String(ft.compute_hours)}/${String(100)} compute hrs, ${String(ft.storage_gb)}/${String(1.0)} GB storage, ${String(ft.snapshot_count)}/${String(10)} snapshots remaining`);
+  const ft = data.free_tier_remaining ?? { compute_hours: 100, storage_gb: 1, snapshot_count: 10 };
+  lines.push(`  Free tier: ${String(ft.compute_hours ?? 100)}/${String(100)} compute hrs, ${String(ft.storage_gb ?? 1)}/${String(1.0)} GB storage, ${String(ft.snapshot_count ?? 10)}/${String(10)} snapshots remaining`);
   lines.push('');
 
   if (data.databases.length === 0) {

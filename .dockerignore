@@ -1,0 +1,15 @@
+node_modules
+dist
+.env
+.env.local
+*.db
+*.db-shm
+*.db-wal
+.git
+.gitignore
+*.md
+*.log
+coverage
+.DS_Store
+fly.toml
+Dockerfile

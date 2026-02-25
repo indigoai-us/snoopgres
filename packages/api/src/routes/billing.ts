@@ -13,9 +13,11 @@ import { requireAuth } from '../auth/middleware.js';
 import { getDb } from '../db/sqlite.js';
 import {
   RESOURCE_TIERS,
+  PLAN_CONFIGS,
 } from '@snoopgres/shared';
 import type {
   Plan,
+  PlanConfig,
   BillingOverviewResponse,
   BillingPortalResponse,
   UpgradePlanRequest,
@@ -30,6 +32,7 @@ import {
 } from '../billing/stripe.js';
 import { calculateUsageCost, getFreeTierLimits } from '../billing/plans.js';
 import { getAllDatabaseUsage } from '../billing/metering.js';
+import { resizeMachine } from '../provisioner/fly.js';
 
 /** Row shape for database queries with billing-relevant fields. */
 interface DatabaseBillingRow {
@@ -37,7 +40,7 @@ interface DatabaseBillingRow {
   name: string;
   plan: string;
   status: string;
-  stripe_subscription_item_id: string | null;
+  fly_machine_id: string | null;
 }
 
 /** Register billing routes on the Fastify instance. */
@@ -243,7 +246,7 @@ export async function billingRoutes(app: FastifyInstance): Promise<void> {
       // Look up the database.
       const dbRow = db
         .prepare(
-          'SELECT id, name, plan, status, stripe_subscription_item_id FROM databases WHERE user_id = ? AND name = ?',
+          'SELECT id, name, plan, status, fly_machine_id FROM databases WHERE user_id = ? AND name = ?',
         )
         .get(user.userId, name) as DatabaseBillingRow | undefined;
 
@@ -265,8 +268,28 @@ export async function billingRoutes(app: FastifyInstance): Promise<void> {
         });
       }
 
-      // Update the tier in our database. Fly.io machine resize will happen
-      // in a later story (UB-003).
+      // Resize the Fly.io machine to match the new tier's resources.
+      const newConfig: PlanConfig = PLAN_CONFIGS[newTier];
+
+      if (dbRow.fly_machine_id) {
+        try {
+          await resizeMachine(dbRow.fly_machine_id, {
+            cpu_kind: newConfig.cpuKind,
+            cpus: newConfig.cpus,
+            memory_mb: newConfig.memoryMb,
+          });
+        } catch (err) {
+          const message =
+            err instanceof Error ? err.message : 'Unknown error';
+          return reply.status(500).send({
+            error: `Failed to resize machine: ${message}`,
+            code: 'RESIZE_FAILED',
+            statusCode: 500,
+          });
+        }
+      }
+
+      // Update the tier in our database.
       db.prepare(
         'UPDATE databases SET plan = ?, updated_at = datetime(\'now\') WHERE id = ? AND user_id = ?',
       ).run(newTier, dbRow.id, user.userId);

@@ -185,6 +185,68 @@ export async function destroyMachine(
 }
 
 /**
+ * Resize a Fly.io machine by updating its guest configuration.
+ *
+ * Sends a PATCH request to update the machine's CPU/memory allocation.
+ * The machine will be restarted by Fly.io to apply the new configuration.
+ *
+ * @param machineId The Fly.io machine ID to resize.
+ * @param guest The new guest configuration (cpu_kind, cpus, memory_mb).
+ */
+export async function resizeMachine(
+  machineId: string,
+  guest: { cpu_kind: string; cpus: number; memory_mb: number },
+): Promise<void> {
+  const token = getFlyToken();
+  const appName = getFlyAppName();
+  const url = `${FLY_API_BASE}/apps/${appName}/machines/${machineId}`;
+
+  // First, get the current machine config so we can merge the guest update.
+  const getResponse = await fetch(url, {
+    method: 'GET',
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+  });
+
+  if (!getResponse.ok) {
+    throw new Error(
+      `Fly.io: failed to get machine config (status ${String(getResponse.status)})`,
+    );
+  }
+
+  const machine = (await getResponse.json()) as FlyMachineResponse;
+
+  // Update only the guest configuration, preserving everything else.
+  const updatedConfig = {
+    ...machine.config,
+    guest,
+  };
+
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ config: updatedConfig }),
+  });
+
+  if (!response.ok) {
+    let errorMessage = `Fly.io machine resize failed (status ${String(response.status)})`;
+    try {
+      const errorBody = (await response.json()) as { error?: string };
+      if (errorBody.error) {
+        errorMessage = `Fly.io: ${errorBody.error}`;
+      }
+    } catch {
+      // Ignore JSON parse errors on error responses.
+    }
+    throw new Error(errorMessage);
+  }
+}
+
+/**
  * Wait for a Fly.io machine to reach "started" state.
  * Polls the machine status with exponential backoff.
  *

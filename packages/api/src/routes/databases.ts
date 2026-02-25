@@ -40,6 +40,13 @@ import {
   uploadSnapshot,
   deleteSnapshot,
 } from '../snapshots/storage.js';
+import {
+  ensureStripeCustomer,
+  createMeteredSubscriptionItems,
+  cancelMeteredSubscriptionItems,
+} from '../billing/stripe.js';
+import type { MeteredSubscriptionItems } from '../billing/stripe.js';
+import { reportUsageForUser } from '../billing/usage-reporter.js';
 import { randomUUID } from 'node:crypto';
 
 /** Row shape returned by SQLite for database queries. */
@@ -52,6 +59,9 @@ interface DatabaseRow {
   status: string;
   connstring: string | null;
   fly_machine_id: string | null;
+  compute_hours_item_id: string | null;
+  storage_gb_item_id: string | null;
+  snapshot_count_item_id: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -219,6 +229,38 @@ export async function databaseRoutes(app: FastifyInstance): Promise<void> {
                updated_at = ?
            WHERE id = ?`,
         ).run(result.connstring, result.machineId, now, dbId);
+
+        // Create metered subscription items for usage-based billing (3 per DB).
+        try {
+          const customerId = await ensureStripeCustomer(
+            user.userId,
+            user.email,
+          );
+
+          const { items } = await createMeteredSubscriptionItems(
+            customerId,
+            name,
+          );
+
+          // Store the 3 subscription item IDs on the database record.
+          db.prepare(
+            `UPDATE databases
+             SET compute_hours_item_id = ?,
+                 storage_gb_item_id = ?,
+                 snapshot_count_item_id = ?,
+                 updated_at = ?
+             WHERE id = ?`,
+          ).run(
+            items.compute_hours_item_id,
+            items.storage_gb_item_id,
+            items.snapshot_count_item_id,
+            now,
+            dbId,
+          );
+        } catch {
+          // Billing setup failure is non-fatal — the database is still usable.
+          // Metered items can be retried later or created manually.
+        }
 
         const responseData: CreateDatabaseResponse = {
           name,
@@ -493,7 +535,9 @@ export async function databaseRoutes(app: FastifyInstance): Promise<void> {
       // Look up the database.
       const row = db
         .prepare(
-          'SELECT id, user_id, name, region, plan, status, connstring, fly_machine_id FROM databases WHERE user_id = ? AND name = ?',
+          `SELECT id, user_id, name, region, plan, status, connstring, fly_machine_id,
+                  compute_hours_item_id, storage_gb_item_id, snapshot_count_item_id
+           FROM databases WHERE user_id = ? AND name = ?`,
         )
         .get(user.userId, name) as DatabaseRow | undefined;
 
@@ -503,6 +547,28 @@ export async function databaseRoutes(app: FastifyInstance): Promise<void> {
           code: 'DB_NOT_FOUND',
           statusCode: 404,
         });
+      }
+
+      // --- Step 0: Report final usage to Stripe (best-effort) ---
+      // Mark the database as destroyed so the usage reporter can calculate
+      // final delta usage up to this moment, then report it.
+      const hasMeteredItems =
+        row.compute_hours_item_id ||
+        row.storage_gb_item_id ||
+        row.snapshot_count_item_id;
+
+      if (hasMeteredItems) {
+        try {
+          // Set destroyed_at so the metering engine caps usage at this moment.
+          db.prepare(
+            "UPDATE databases SET destroyed_at = datetime('now'), updated_at = datetime('now') WHERE id = ?",
+          ).run(row.id);
+
+          // Report final usage for this user (covers all their databases).
+          await reportUsageForUser(user.userId);
+        } catch {
+          // Best-effort — continue with destruction even if reporting fails.
+        }
       }
 
       let finalSnapshotId: string | null = null;
@@ -609,7 +675,21 @@ export async function databaseRoutes(app: FastifyInstance): Promise<void> {
         ).run(row.id, user.userId);
       }
 
-      // --- Step 5: Delete the database record ---
+      // --- Step 5: Cancel metered subscription items in Stripe ---
+      if (hasMeteredItems) {
+        try {
+          const items: MeteredSubscriptionItems = {
+            compute_hours_item_id: row.compute_hours_item_id ?? '',
+            storage_gb_item_id: row.storage_gb_item_id ?? '',
+            snapshot_count_item_id: row.snapshot_count_item_id ?? '',
+          };
+          await cancelMeteredSubscriptionItems(items);
+        } catch {
+          // Best-effort — subscription items can be cleaned up manually.
+        }
+      }
+
+      // --- Step 6: Delete the database record ---
       db.prepare('DELETE FROM databases WHERE id = ? AND user_id = ?').run(
         row.id,
         user.userId,

@@ -84,6 +84,11 @@ function getInlineSchema(): string {
       connstring TEXT,
       fly_machine_id TEXT,
       stripe_subscription_item_id TEXT,
+      compute_hours_item_id TEXT,
+      storage_gb_item_id TEXT,
+      snapshot_count_item_id TEXT,
+      last_usage_reported_at TEXT,
+      destroyed_at TEXT,
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       updated_at TEXT NOT NULL DEFAULT (datetime('now')),
       UNIQUE(user_id, name)

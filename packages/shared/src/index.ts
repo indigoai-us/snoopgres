@@ -89,6 +89,59 @@ export interface ListDatabasesResponse {
 /** Response from getting database info. */
 export type InfoDatabaseResponse = DatabaseInfo;
 
+// ---------------------------------------------------------------------------
+// Migration types
+// ---------------------------------------------------------------------------
+
+/** A single migration file record. */
+export interface MigrationFile {
+  /** Filename (e.g. "001_create_users.sql"). */
+  filename: string;
+  /** Full SQL content of the file. */
+  sql: string;
+}
+
+/** Status of a single migration in the tracking table. */
+export interface MigrationRecord {
+  filename: string;
+  applied_at: string;
+  checksum: string;
+}
+
+/** Result of running migrations against a database. */
+export interface MigrateResult {
+  /** Migrations that were applied this run. */
+  applied: string[];
+  /** Migrations that were already applied (skipped). */
+  skipped: string[];
+  /** Migrations that are pending (not yet applied). */
+  pending: string[];
+  /** Error message if a migration failed, null on success. */
+  error: string | null;
+  /** The filename that failed, if any. */
+  failed_file: string | null;
+}
+
+/** Request body for the migration API endpoint. */
+export interface RunMigrationsRequest {
+  /** Migration files to apply, in order. */
+  files: MigrationFile[];
+  /** If true, do not actually execute -- just report what would happen. */
+  dry_run?: boolean;
+}
+
+/** Request to get migration status. */
+export interface MigrationStatusRequest {
+  /** Filenames to check status for. */
+  filenames: string[];
+}
+
+/** Response from migration status endpoint. */
+export interface MigrationStatusResponse {
+  applied: MigrationRecord[];
+  pending: string[];
+}
+
 /** Plan configuration details. */
 export interface PlanConfig {
   /** RAM in MB. */

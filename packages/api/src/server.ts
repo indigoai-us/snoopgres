@@ -17,6 +17,7 @@ import { VERSION } from '@snoopgres/shared';
 import { getDb, closeDb } from './db/sqlite.js';
 import { authRoutes } from './auth/routes.js';
 import { databaseRoutes } from './routes/databases.js';
+import { migrationRoutes } from './routes/migrations.js';
 import type { AuthUser } from './auth/middleware.js';
 
 // Extend Fastify request with auth user context.
@@ -125,6 +126,9 @@ export async function buildServer() {
 
   // Database management routes (auth required).
   await app.register(databaseRoutes);
+
+  // Migration routes (auth required).
+  await app.register(migrationRoutes);
 
   // --- Graceful shutdown ---
   app.addHook('onClose', () => {

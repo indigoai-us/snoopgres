@@ -1,0 +1,24 @@
+{
+  "name": "@snoopgres/sdk",
+  "version": "0.1.0",
+  "description": "TypeScript SDK for the snoopgres managed Postgres platform.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "clean": "rm -rf dist"
+  },
+  "files": ["dist"],
+  "dependencies": {
+    "@snoopgres/shared": "workspace:*"
+  },
+  "license": "MIT"
+}

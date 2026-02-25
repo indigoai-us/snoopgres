@@ -1,0 +1,22 @@
+{
+  "name": "snoopgres",
+  "version": "0.1.0",
+  "description": "CLI-first managed Postgres. No dashboard, no bloat, just database.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "bin": {
+    "snoopgres": "./dist/index.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch",
+    "typecheck": "tsc --noEmit",
+    "clean": "rm -rf dist"
+  },
+  "files": ["dist"],
+  "dependencies": {
+    "@snoopgres/shared": "workspace:*"
+  },
+  "license": "MIT"
+}

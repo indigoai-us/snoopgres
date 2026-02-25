@@ -1,0 +1,31 @@
+{
+  "name": "snoopgres-monorepo",
+  "version": "0.1.0",
+  "private": true,
+  "description": "CLI-first managed Postgres. No dashboard, no bloat, just database.",
+  "scripts": {
+    "typecheck": "pnpm -r run typecheck",
+    "lint": "eslint . --ext .ts",
+    "lint:fix": "eslint . --ext .ts --fix",
+    "format": "prettier --write \"packages/*/src/**/*.ts\"",
+    "format:check": "prettier --check \"packages/*/src/**/*.ts\"",
+    "dev:api": "pnpm --filter @snoopgres/api dev",
+    "dev:cli": "pnpm --filter snoopgres dev",
+    "build": "pnpm -r run build",
+    "clean": "pnpm -r run clean"
+  },
+  "engines": {
+    "node": ">=18.0.0",
+    "pnpm": ">=9.0.0"
+  },
+  "packageManager": "pnpm@9.15.4",
+  "devDependencies": {
+    "@types/node": "^25.3.0",
+    "@typescript-eslint/eslint-plugin": "^8.56.1",
+    "@typescript-eslint/parser": "^8.56.1",
+    "eslint": "^10.0.2",
+    "eslint-config-prettier": "^10.1.8",
+    "prettier": "^3.8.1",
+    "typescript": "^5.9.3"
+  }
+}

@@ -1,0 +1,60 @@
+/**
+ * @snoopgres/shared — Shared types and utilities for the snoopgres platform.
+ */
+
+/** Database plans available for provisioning. */
+export type Plan = 'starter' | 'pro';
+
+/** Current status of a provisioned database. */
+export type DatabaseStatus = 'provisioning' | 'running' | 'stopped' | 'error';
+
+/** Regions where databases can be provisioned (Fly.io regions). */
+export type Region = 'ord' | 'sea' | 'iad' | 'lax' | 'ams' | 'fra' | 'sin' | 'syd';
+
+/** Metadata for a provisioned database. */
+export interface Database {
+  name: string;
+  region: Region;
+  plan: Plan;
+  status: DatabaseStatus;
+  connstring: string;
+  flyMachineId: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Snapshot of a database backup. */
+export interface Snapshot {
+  id: string;
+  databaseName: string;
+  sizeBytes: number;
+  createdAt: string;
+}
+
+/** Standard API error response. */
+export interface ApiError {
+  error: string;
+  code: string;
+  statusCode: number;
+}
+
+/** Standard API success response wrapper. */
+export interface ApiResponse<T> {
+  data: T;
+}
+
+/** CLI exit codes. */
+export const ExitCode = {
+  SUCCESS: 0,
+  ERROR: 1,
+  AUTH_ERROR: 2,
+} as const;
+
+/** Default region for database provisioning. */
+export const DEFAULT_REGION: Region = 'ord';
+
+/** Default plan for database provisioning. */
+export const DEFAULT_PLAN: Plan = 'starter';
+
+/** Version string — kept in sync across packages. */
+export const VERSION = '0.1.0';

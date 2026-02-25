@@ -10,6 +10,7 @@ import { registerConnect } from './connect.js';
 import { registerConnstring } from './connstring.js';
 import { registerMigrate } from './migrate.js';
 import { registerSnapshot } from './snapshot.js';
+import { registerSnapshots } from './snapshots.js';
 import { registerRestore } from './restore.js';
 import { registerDestroy } from './destroy.js';
 import { registerLogin } from './login.js';
@@ -28,6 +29,7 @@ export function registerAllCommands(program: Command): void {
   registerConnstring(program);
   registerMigrate(program);
   registerSnapshot(program);
+  registerSnapshots(program);
   registerRestore(program);
   registerDestroy(program);
   registerLogin(program);

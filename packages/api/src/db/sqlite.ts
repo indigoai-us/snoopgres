@@ -87,8 +87,21 @@ function getInlineSchema(): string {
       UNIQUE(user_id, name)
     );
 
+    CREATE TABLE IF NOT EXISTS snapshots (
+      id TEXT PRIMARY KEY,
+      database_id INTEGER NOT NULL REFERENCES databases(id) ON DELETE CASCADE,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      size_bytes INTEGER NOT NULL DEFAULT 0,
+      compressed INTEGER NOT NULL DEFAULT 1,
+      r2_key TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      expires_at TEXT NOT NULL
+    );
+
     CREATE INDEX IF NOT EXISTS idx_api_keys_key_hash ON api_keys(key_hash);
     CREATE INDEX IF NOT EXISTS idx_api_keys_user_id ON api_keys(user_id);
     CREATE INDEX IF NOT EXISTS idx_databases_user_id ON databases(user_id);
+    CREATE INDEX IF NOT EXISTS idx_snapshots_database_id ON snapshots(database_id);
+    CREATE INDEX IF NOT EXISTS idx_snapshots_user_id ON snapshots(user_id);
   `;
 }

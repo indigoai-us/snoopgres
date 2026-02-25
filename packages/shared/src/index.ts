@@ -28,8 +28,55 @@ export interface Snapshot {
   id: string;
   databaseName: string;
   sizeBytes: number;
+  compressed: boolean;
   createdAt: string;
+  expiresAt: string;
 }
+
+/** Response from creating a snapshot. */
+export interface CreateSnapshotResponse {
+  id: string;
+  database_name: string;
+  size_bytes: number;
+  compressed: boolean;
+  created_at: string;
+  expires_at: string;
+}
+
+/** Response from listing snapshots. */
+export interface ListSnapshotsResponse {
+  snapshots: SnapshotSummary[];
+  count: number;
+}
+
+/** Summary of a snapshot in list responses. */
+export interface SnapshotSummary {
+  id: string;
+  size_bytes: number;
+  compressed: boolean;
+  created_at: string;
+  expires_at: string;
+}
+
+/** Response from restoring a snapshot. */
+export interface RestoreSnapshotResponse {
+  restored: true;
+  snapshot_id: string;
+  database_name: string;
+  restored_at: string;
+}
+
+/** Snapshot retention configuration by plan. */
+export const SNAPSHOT_RETENTION_DAYS: Record<Plan, number> = {
+  starter: 7,
+  pro: 30,
+};
+
+/** Auto-snapshot schedule description by plan. */
+export const AUTO_SNAPSHOT_SCHEDULE: Record<Plan, string> = {
+  starter: 'weekly',
+  pro: 'daily',
+};
 
 /** Standard API error response. */
 export interface ApiError {

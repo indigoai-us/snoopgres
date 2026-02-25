@@ -14,9 +14,12 @@
     "typecheck": "tsc --noEmit",
     "clean": "rm -rf dist"
   },
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "dependencies": {
-    "@snoopgres/shared": "workspace:*"
+    "@snoopgres/shared": "workspace:*",
+    "commander": "^14.0.3"
   },
   "license": "MIT"
 }

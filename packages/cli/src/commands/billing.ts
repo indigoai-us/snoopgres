@@ -15,7 +15,7 @@ import type {
   ApiResponse,
   BillingOverviewResponse,
   BillingPortalResponse,
-  UpgradePlanResponse,
+  UpgradeTierResponse,
   DatabaseBillingSummary,
 } from '@snoopgres/shared';
 
@@ -32,20 +32,23 @@ function pad(text: string, width: number): string {
 /** Format a billing overview as a human-readable table. */
 function formatOverview(data: BillingOverviewResponse): string {
   const lines: string[] = [''];
+  const totals = data.account_totals;
 
   lines.push(`  Billing Period: ${data.period_start.slice(0, 10)} to ${data.period_end.slice(0, 10)}`);
   lines.push(`  Next Invoice:   ${data.next_invoice_date.slice(0, 10)}`);
-  lines.push(`  Total:          ${formatCents(data.account_totals.net_cents)}/mo`);
+  lines.push('');
 
-  if (data.account_totals.free_tier_credit_cents > 0) {
-    lines.push(`  Free Tier Credit: -${formatCents(data.account_totals.free_tier_credit_cents)}`);
+  // Account totals: gross, free tier credit, net
+  lines.push(`  Gross Cost:       ${formatCents(totals.gross_cents)}`);
+  if (totals.free_tier_credit_cents > 0) {
+    lines.push(`  Free Tier Credit: -${formatCents(totals.free_tier_credit_cents)}`);
   }
-
+  lines.push(`  Net Cost:          ${formatCents(totals.net_cents)}/mo`);
   lines.push('');
 
   // Free tier remaining
   const ft = data.free_tier_remaining;
-  lines.push(`  Free tier: ${String(ft.compute_hours)}/${String(100)} compute hrs, ${String(ft.storage_gb)}/${String(1)} GB storage, ${String(ft.snapshot_count)}/${String(10)} snapshots remaining`);
+  lines.push(`  Free tier: ${String(ft.compute_hours)}/${String(100)} compute hrs, ${String(ft.storage_gb)}/${String(1.0)} GB storage, ${String(ft.snapshot_count)}/${String(10)} snapshots remaining`);
   lines.push('');
 
   if (data.databases.length === 0) {
@@ -121,7 +124,7 @@ export function registerBilling(program: Command): void {
       info(`Changing database "${name}" to ${tier} tier...`);
 
       try {
-        const response = await postAuthed<ApiResponse<UpgradePlanResponse>>(
+        const response = await postAuthed<ApiResponse<UpgradeTierResponse>>(
           `/billing/upgrade/${encodeURIComponent(name)}`,
           { tier },
         );

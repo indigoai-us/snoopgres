@@ -245,6 +245,9 @@ export const DEFAULT_REGION: Region = 'ord';
 /** Default plan for database provisioning. */
 export const DEFAULT_PLAN: Plan = 'starter';
 
+/** Default resource tier (alias for DEFAULT_PLAN — tier = VM size, not billing plan). */
+export const DEFAULT_TIER: Plan = 'starter';
+
 /** Version string — kept in sync across packages. */
 export const VERSION = '0.1.0';
 

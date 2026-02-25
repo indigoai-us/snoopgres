@@ -1,12 +1,12 @@
 /**
- * snoopgres create <name> — Provision a new Postgres database.
+ * snoopgres create <name> -- Provision a new Postgres database.
  *
  * Calls the API to provision a Fly.io Postgres machine and returns
  * the connection string on success.
  *
  * Options:
  *   --region <region>  Region to provision in (default: ord)
- *   --plan <plan>      Plan: starter or pro (default: starter)
+ *   --tier <tier>      Resource tier: starter or pro (default: starter)
  */
 
 import type { Command } from 'commander';
@@ -14,8 +14,9 @@ import { postAuthed } from '../api-client.js';
 import { output, info, fail } from '../output.js';
 import {
   DEFAULT_REGION,
-  DEFAULT_PLAN,
+  DEFAULT_TIER,
   VALID_REGIONS,
+  RESOURCE_TIERS,
   ExitCode,
 } from '@snoopgres/shared';
 import type {
@@ -27,7 +28,7 @@ import type {
 
 interface CreateOptions {
   region: string;
-  plan: string;
+  tier: string;
 }
 
 export function registerCreate(program: Command): void {
@@ -40,12 +41,12 @@ export function registerCreate(program: Command): void {
       DEFAULT_REGION,
     )
     .option(
-      '-p, --plan <plan>',
-      `Plan: starter (256MB, shared CPU) or pro (1GB, dedicated) (default: ${DEFAULT_PLAN})`,
-      DEFAULT_PLAN,
+      '-t, --tier <tier>',
+      `Resource tier: starter (shared CPU, 256MB) or pro (dedicated CPU, 1GB) (default: ${DEFAULT_TIER})`,
+      DEFAULT_TIER,
     )
     .action(async (name: string, opts: CreateOptions) => {
-      const { region, plan } = opts;
+      const { region, tier } = opts;
 
       // Client-side validation: region.
       if (!VALID_REGIONS.has(region)) {
@@ -55,11 +56,11 @@ export function registerCreate(program: Command): void {
         );
       }
 
-      // Client-side validation: plan.
-      const validPlans: string[] = ['starter', 'pro'];
-      if (!validPlans.includes(plan)) {
+      // Client-side validation: tier.
+      const validTiers: string[] = ['starter', 'pro'];
+      if (!validTiers.includes(tier)) {
         fail(
-          `Invalid plan "${plan}". Valid plans: starter, pro`,
+          `Invalid tier "${tier}". Valid tiers: starter, pro`,
           ExitCode.ERROR,
         );
       }
@@ -72,7 +73,9 @@ export function registerCreate(program: Command): void {
         );
       }
 
-      info(`Creating database "${name}" in ${region} on ${plan} plan...`);
+      const tierInfo = RESOURCE_TIERS[tier as Plan];
+      info(`Creating database "${name}" in ${region} on ${tier} tier (${tierInfo.description})...`);
+      info('All databases are billed on usage: compute hours, storage, snapshots.');
 
       try {
         const response = await postAuthed<ApiResponse<CreateDatabaseResponse>>(
@@ -80,7 +83,7 @@ export function registerCreate(program: Command): void {
           {
             name,
             region: region as Region,
-            plan: plan as Plan,
+            plan: tier as Plan,
           },
         );
 
@@ -91,7 +94,7 @@ export function registerCreate(program: Command): void {
             name: db.name,
             connstring: db.connstring,
             region: db.region,
-            plan: db.plan,
+            tier: db.plan,
             status: db.status,
             created_at: db.created_at,
           },
@@ -101,12 +104,15 @@ export function registerCreate(program: Command): void {
             '',
             `  Name:       ${db.name}`,
             `  Region:     ${db.region}`,
-            `  Plan:       ${db.plan}`,
+            `  Tier:       ${db.plan}`,
             `  Status:     ${db.status}`,
             `  Created:    ${db.created_at}`,
             '',
             `  Connection string:`,
             `  ${db.connstring}`,
+            '',
+            '  Billing: usage-based (compute hours, storage, snapshots).',
+            '  Free tier: 100 compute hrs, 1 GB storage, 10 snapshots/mo.',
             '',
           ].join('\n'),
         );

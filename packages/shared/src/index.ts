@@ -60,6 +60,35 @@ export interface CreateDatabaseResponse {
   created_at: string;
 }
 
+/** Summary returned in list responses (no connstring for security). */
+export interface DatabaseSummary {
+  name: string;
+  region: Region;
+  plan: Plan;
+  status: DatabaseStatus;
+  created_at: string;
+}
+
+/** Detailed info returned for a single database. */
+export interface DatabaseInfo {
+  name: string;
+  connstring: string;
+  region: Region;
+  plan: Plan;
+  status: DatabaseStatus;
+  created_at: string;
+  updated_at: string;
+}
+
+/** Response from listing all databases. */
+export interface ListDatabasesResponse {
+  databases: DatabaseSummary[];
+  count: number;
+}
+
+/** Response from getting database info. */
+export type InfoDatabaseResponse = DatabaseInfo;
+
 /** Plan configuration details. */
 export interface PlanConfig {
   /** RAM in MB. */

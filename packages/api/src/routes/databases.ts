@@ -1,7 +1,9 @@
 /**
  * Database management routes.
  *
- * POST /databases — Create (provision) a new Postgres database.
+ * POST   /databases       — Create (provision) a new Postgres database.
+ * GET    /databases       — List all databases for the authenticated user.
+ * GET    /databases/:name — Get detailed info for a single database.
  *
  * All routes require API key authentication.
  */
@@ -17,14 +19,32 @@ import {
 } from '@snoopgres/shared';
 import type {
   Plan,
+  Region,
+  DatabaseStatus,
   CreateDatabaseRequest,
   CreateDatabaseResponse,
+  DatabaseSummary,
+  DatabaseInfo,
 } from '@snoopgres/shared';
 import {
   provisionDatabase,
   waitForMachine,
   generatePassword,
 } from '../provisioner/fly.js';
+
+/** Row shape returned by SQLite for database queries. */
+interface DatabaseRow {
+  id: number;
+  user_id: number;
+  name: string;
+  region: string;
+  plan: string;
+  status: string;
+  connstring: string | null;
+  fly_machine_id: string | null;
+  created_at: string;
+  updated_at: string;
+}
 
 /** Validate a database name: lowercase letters, numbers, hyphens. 3-63 chars. */
 function isValidDbName(name: string): boolean {
@@ -217,6 +237,162 @@ export async function databaseRoutes(app: FastifyInstance): Promise<void> {
           statusCode: 500,
         });
       }
+    },
+  );
+
+  /**
+   * GET /databases — List all databases for the authenticated user.
+   *
+   * Returns a summary of each database (no connection strings for security).
+   */
+  app.get(
+    '/databases',
+    {
+      preHandler: [requireAuth],
+      schema: {
+        description: 'List all databases for the authenticated user.',
+        tags: ['databases'],
+        security: [{ apiKey: [] }],
+        response: {
+          200: {
+            type: 'object' as const,
+            properties: {
+              data: {
+                type: 'object' as const,
+                properties: {
+                  databases: {
+                    type: 'array' as const,
+                    items: {
+                      type: 'object' as const,
+                      properties: {
+                        name: { type: 'string' as const },
+                        region: { type: 'string' as const },
+                        plan: { type: 'string' as const },
+                        status: { type: 'string' as const },
+                        created_at: { type: 'string' as const },
+                      },
+                    },
+                  },
+                  count: { type: 'number' as const },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      // requireAuth preHandler guarantees authUser is set; this is a safety assertion.
+      const user = request.authUser!;
+
+      const db = getDb();
+      const rows = db
+        .prepare(
+          'SELECT name, region, plan, status, created_at FROM databases WHERE user_id = ? ORDER BY created_at DESC',
+        )
+        .all(user.userId) as DatabaseRow[];
+
+      const databases: DatabaseSummary[] = rows.map((row) => ({
+        name: row.name,
+        region: row.region as Region,
+        plan: row.plan as Plan,
+        status: row.status as DatabaseStatus,
+        created_at: row.created_at,
+      }));
+
+      return reply.send({
+        data: {
+          databases,
+          count: databases.length,
+        },
+      });
+    },
+  );
+
+  /**
+   * GET /databases/:name — Get detailed info for a single database.
+   *
+   * Returns full details including connection string.
+   */
+  app.get(
+    '/databases/:name',
+    {
+      preHandler: [requireAuth],
+      schema: {
+        description: 'Get detailed info for a database.',
+        tags: ['databases'],
+        security: [{ apiKey: [] }],
+        params: {
+          type: 'object' as const,
+          required: ['name'],
+          properties: {
+            name: {
+              type: 'string' as const,
+              description: 'Database name',
+            },
+          },
+        },
+        response: {
+          200: {
+            type: 'object' as const,
+            properties: {
+              data: {
+                type: 'object' as const,
+                properties: {
+                  name: { type: 'string' as const },
+                  connstring: { type: 'string' as const },
+                  region: { type: 'string' as const },
+                  plan: { type: 'string' as const },
+                  status: { type: 'string' as const },
+                  created_at: { type: 'string' as const },
+                  updated_at: { type: 'string' as const },
+                },
+              },
+            },
+          },
+          404: {
+            type: 'object' as const,
+            properties: {
+              error: { type: 'string' as const },
+              code: { type: 'string' as const },
+              statusCode: { type: 'number' as const },
+            },
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      // requireAuth preHandler guarantees authUser is set; this is a safety assertion.
+      const user = request.authUser!;
+
+      const { name } = (request.params as { name: string });
+      const db = getDb();
+
+      const row = db
+        .prepare(
+          'SELECT name, region, plan, status, connstring, created_at, updated_at FROM databases WHERE user_id = ? AND name = ?',
+        )
+        .get(user.userId, name) as DatabaseRow | undefined;
+
+      if (!row) {
+        return reply.status(404).send({
+          error: `Database "${name}" not found.`,
+          code: 'DB_NOT_FOUND',
+          statusCode: 404,
+        });
+      }
+
+      const dbInfo: DatabaseInfo = {
+        name: row.name,
+        connstring: row.connstring ?? '',
+        region: row.region as Region,
+        plan: row.plan as Plan,
+        status: row.status as DatabaseStatus,
+        created_at: row.created_at,
+        updated_at: row.updated_at,
+      };
+
+      return reply.send({ data: dbInfo });
     },
   );
 }

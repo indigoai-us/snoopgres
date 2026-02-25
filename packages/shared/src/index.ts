@@ -43,6 +43,59 @@ export interface ApiResponse<T> {
   data: T;
 }
 
+/** Request body for creating a new database. */
+export interface CreateDatabaseRequest {
+  name: string;
+  region?: Region;
+  plan?: Plan;
+}
+
+/** Response from a successful database creation. */
+export interface CreateDatabaseResponse {
+  name: string;
+  connstring: string;
+  region: Region;
+  plan: Plan;
+  status: DatabaseStatus;
+  created_at: string;
+}
+
+/** Plan configuration details. */
+export interface PlanConfig {
+  /** RAM in MB. */
+  memoryMb: number;
+  /** CPU kind: shared or dedicated. */
+  cpuKind: 'shared' | 'performance';
+  /** Number of CPUs. */
+  cpus: number;
+}
+
+/** Plan configuration map. */
+export const PLAN_CONFIGS: Record<Plan, PlanConfig> = {
+  starter: {
+    memoryMb: 256,
+    cpuKind: 'shared',
+    cpus: 1,
+  },
+  pro: {
+    memoryMb: 1024,
+    cpuKind: 'performance',
+    cpus: 1,
+  },
+};
+
+/** Valid regions set for validation. */
+export const VALID_REGIONS: ReadonlySet<string> = new Set<string>([
+  'ord',
+  'sea',
+  'iad',
+  'lax',
+  'ams',
+  'fra',
+  'sin',
+  'syd',
+]);
+
 /** CLI exit codes. */
 export const ExitCode = {
   SUCCESS: 0,

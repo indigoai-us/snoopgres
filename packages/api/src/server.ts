@@ -16,6 +16,7 @@ import swaggerUi from '@fastify/swagger-ui';
 import { VERSION } from '@snoopgres/shared';
 import { getDb, closeDb } from './db/sqlite.js';
 import { authRoutes } from './auth/routes.js';
+import { databaseRoutes } from './routes/databases.js';
 import type { AuthUser } from './auth/middleware.js';
 
 // Extend Fastify request with auth user context.
@@ -121,6 +122,9 @@ export async function buildServer() {
 
   // Auth routes (signup, login — no auth required).
   await app.register(authRoutes);
+
+  // Database management routes (auth required).
+  await app.register(databaseRoutes);
 
   // --- Graceful shutdown ---
   app.addHook('onClose', () => {

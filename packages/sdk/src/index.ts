@@ -4,12 +4,17 @@
  */
 
 export { VERSION } from '@snoopgres/shared';
+
+// Re-export all types from the consolidated types module
 export type {
-  Database,
-  Snapshot,
+  // Core domain types
   Plan,
   Region,
   DatabaseStatus,
+  Database,
+  Snapshot,
+  SnapshotSummary,
+  // API response types
   ApiError,
   ApiResponse,
   CreateDatabaseResponse,
@@ -17,11 +22,34 @@ export type {
   InfoDatabaseResponse,
   DestroyDatabaseResponse,
   MigrateResult,
-  MigrationFile,
   CreateSnapshotResponse,
   ListSnapshotsResponse,
   RestoreSnapshotResponse,
-} from '@snoopgres/shared';
+  // API request types
+  CreateDatabaseRequest,
+  RunMigrationsRequest,
+  MigrationFile,
+  MigrationStatusRequest,
+  UpgradePlanRequest,
+  // Database detail types
+  DatabaseSummary,
+  DatabaseInfo,
+  // Migration types
+  MigrationRecord,
+  MigrationStatusResponse,
+  // Billing types
+  PlanPricing,
+  UsageMetrics,
+  DatabaseBillingSummary,
+  BillingOverviewResponse,
+  BillingPortalResponse,
+  UpgradePlanResponse,
+  // SDK-specific types
+  SnoopgresClientOptions,
+  CreateOptions,
+  MigrateOptions,
+  ConnectionInfo,
+} from './types.js';
 
+// Client class and error
 export { SnoopgresClient, SnoopgresApiError } from './client.js';
-export type { SnoopgresClientOptions } from './client.js';

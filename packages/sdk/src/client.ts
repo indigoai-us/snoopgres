@@ -22,9 +22,9 @@ import type {
   ListSnapshotsResponse,
   RestoreSnapshotResponse,
   ApiResponse,
-  Plan,
-  Region,
 } from '@snoopgres/shared';
+
+import type { ConnectionInfo, CreateOptions, MigrateOptions } from './types.js';
 
 /** Options for constructing a SnoopgresClient. */
 export interface SnoopgresClientOptions {
@@ -153,18 +153,12 @@ export class SnoopgresClient {
    * @param options - Region and plan configuration.
    * @returns The created database details including the connection string.
    */
-  async create(
-    name: string,
-    options?: { region?: Region; plan?: Plan },
-  ): Promise<CreateDatabaseResponse> {
-    const res = await this.post<ApiResponse<CreateDatabaseResponse>>(
-      '/databases',
-      {
-        name,
-        region: options?.region ?? 'ord',
-        plan: options?.plan ?? 'starter',
-      },
-    );
+  async create(name: string, options?: CreateOptions): Promise<CreateDatabaseResponse> {
+    const res = await this.post<ApiResponse<CreateDatabaseResponse>>('/databases', {
+      name,
+      region: options?.region ?? 'ord',
+      plan: options?.plan ?? 'starter',
+    });
     return res.data;
   }
 
@@ -203,17 +197,36 @@ export class SnoopgresClient {
   }
 
   /**
+   * Get parsed connection info for a database, useful for passing to pg clients.
+   *
+   * @param name - Database name.
+   * @returns Parsed connection info with host, port, user, password, database, and connstring.
+   */
+  async connect(name: string): Promise<ConnectionInfo> {
+    const dbInfo = await this.info(name);
+    const url = new URL(dbInfo.connstring);
+    return {
+      connstring: dbInfo.connstring,
+      host: url.hostname,
+      port: url.port ? parseInt(url.port, 10) : 5432,
+      user: decodeURIComponent(url.username),
+      password: decodeURIComponent(url.password),
+      database: url.pathname.slice(1), // remove leading '/'
+    };
+  }
+
+  /**
    * Run SQL migrations against a database.
    *
    * @param name - Database name.
    * @param files - Array of migration files to apply.
-   * @param options - Optional dry_run flag.
+   * @param options - Optional dry-run flag.
    * @returns Migration result with applied/skipped/pending lists.
    */
   async migrate(
     name: string,
     files: MigrationFile[],
-    options?: { dryRun?: boolean },
+    options?: MigrateOptions,
   ): Promise<MigrateResult> {
     const res = await this.post<ApiResponse<MigrateResult>>(
       `/databases/${encodeURIComponent(name)}/migrations`,

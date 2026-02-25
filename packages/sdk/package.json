@@ -1,7 +1,7 @@
 {
   "name": "@snoopgres/sdk",
   "version": "0.1.0",
-  "description": "TypeScript SDK for the snoopgres managed Postgres platform.",
+  "description": "TypeScript SDK for the snoopgres managed Postgres platform. Zero dependencies, typed methods, Node 18+ and Bun compatible.",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -16,7 +16,33 @@
     "typecheck": "tsc --noEmit",
     "clean": "rm -rf dist"
   },
-  "files": ["dist"],
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "keywords": [
+    "postgres",
+    "postgresql",
+    "database",
+    "managed",
+    "sdk",
+    "typescript",
+    "snoopgres",
+    "cli",
+    "api-client"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/snoopgres/snoopgres.git",
+    "directory": "packages/sdk"
+  },
+  "homepage": "https://snoopgres.dev",
+  "bugs": {
+    "url": "https://github.com/snoopgres/snoopgres/issues"
+  },
   "dependencies": {
     "@snoopgres/shared": "workspace:*"
   },

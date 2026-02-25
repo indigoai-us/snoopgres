@@ -4,6 +4,7 @@
  * POST   /databases       — Create (provision) a new Postgres database.
  * GET    /databases       — List all databases for the authenticated user.
  * GET    /databases/:name — Get detailed info for a single database.
+ * DELETE /databases/:name — Destroy a database (requires ?confirm=true).
  *
  * All routes require API key authentication.
  */
@@ -25,12 +26,21 @@ import type {
   CreateDatabaseResponse,
   DatabaseSummary,
   DatabaseInfo,
+  DestroyDatabaseResponse,
 } from '@snoopgres/shared';
 import {
   provisionDatabase,
   waitForMachine,
   generatePassword,
+  destroyMachine,
 } from '../provisioner/fly.js';
+import { createDump } from '../snapshots/dumper.js';
+import {
+  snapshotKey,
+  uploadSnapshot,
+  deleteSnapshot,
+} from '../snapshots/storage.js';
+import { randomUUID } from 'node:crypto';
 
 /** Row shape returned by SQLite for database queries. */
 interface DatabaseRow {
@@ -393,6 +403,225 @@ export async function databaseRoutes(app: FastifyInstance): Promise<void> {
       };
 
       return reply.send({ data: dbInfo });
+    },
+  );
+
+  /**
+   * DELETE /databases/:name — Destroy a database.
+   *
+   * Takes a final safety snapshot (retrievable for 24h), destroys the
+   * Fly.io machine, deletes all stored snapshots from R2, and removes
+   * the database record from metadata.
+   *
+   * Requires ?confirm=true query parameter as a safety guard.
+   */
+  app.delete<{
+    Params: { name: string };
+    Querystring: { confirm?: string };
+  }>(
+    '/databases/:name',
+    {
+      preHandler: [requireAuth],
+      schema: {
+        description:
+          'Destroy a database. Takes a final safety snapshot, then deletes the Fly.io machine and all data. Requires confirm=true.',
+        tags: ['databases'],
+        security: [{ apiKey: [] }],
+        params: {
+          type: 'object' as const,
+          required: ['name'],
+          properties: {
+            name: {
+              type: 'string' as const,
+              description: 'Database name',
+            },
+          },
+        },
+        querystring: {
+          type: 'object' as const,
+          properties: {
+            confirm: {
+              type: 'string' as const,
+              description: 'Must be "true" to confirm destructive destroy.',
+            },
+          },
+        },
+        response: {
+          200: {
+            type: 'object' as const,
+            properties: {
+              data: {
+                type: 'object' as const,
+                properties: {
+                  destroyed: { type: 'boolean' as const },
+                  name: { type: 'string' as const },
+                  final_snapshot_id: {
+                    type: ['string', 'null'] as const,
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      const user = request.authUser;
+      if (!user) {
+        return reply.status(401).send({
+          error: 'Authentication required',
+          code: 'AUTH_REQUIRED',
+          statusCode: 401,
+        });
+      }
+
+      const { name } = request.params;
+      const { confirm } = request.query;
+
+      // Safety guard: require explicit confirmation.
+      if (confirm !== 'true') {
+        return reply.status(400).send({
+          error:
+            'Destroy is a permanent, irreversible operation. Pass ?confirm=true to proceed.',
+          code: 'DESTROY_NOT_CONFIRMED',
+          statusCode: 400,
+        });
+      }
+
+      const db = getDb();
+
+      // Look up the database.
+      const row = db
+        .prepare(
+          'SELECT id, user_id, name, region, plan, status, connstring, fly_machine_id FROM databases WHERE user_id = ? AND name = ?',
+        )
+        .get(user.userId, name) as DatabaseRow | undefined;
+
+      if (!row) {
+        return reply.status(404).send({
+          error: `Database "${name}" not found.`,
+          code: 'DB_NOT_FOUND',
+          statusCode: 404,
+        });
+      }
+
+      let finalSnapshotId: string | null = null;
+
+      // --- Step 1: Take a final safety snapshot (best-effort) ---
+      if (
+        row.status === 'running' &&
+        row.connstring &&
+        row.fly_machine_id
+      ) {
+        try {
+          const connUrl = new URL(row.connstring);
+          const username = connUrl.username || 'snoopgres';
+          const dbName =
+            connUrl.pathname.replace(/^\//, '') || 'snoopgres';
+
+          const dumpData = await createDump({
+            machineId: row.fly_machine_id,
+            dbName,
+            username,
+          });
+
+          finalSnapshotId = randomUUID();
+          const r2Key = snapshotKey(
+            user.userId,
+            name,
+            finalSnapshotId,
+          );
+          const sizeBytes = await uploadSnapshot(r2Key, dumpData);
+
+          // Final snapshot expires after 24 hours regardless of plan.
+          const FINAL_SNAPSHOT_HOURS = 24;
+          const expiresAt = new Date();
+          expiresAt.setHours(
+            expiresAt.getHours() + FINAL_SNAPSHOT_HOURS,
+          );
+
+          const now = new Date().toISOString();
+          db.prepare(
+            `INSERT INTO snapshots (id, database_id, user_id, size_bytes, compressed, r2_key, created_at, expires_at)
+             VALUES (?, ?, ?, ?, 1, ?, ?, ?)`,
+          ).run(
+            finalSnapshotId,
+            row.id,
+            user.userId,
+            sizeBytes,
+            r2Key,
+            now,
+            expiresAt.toISOString(),
+          );
+        } catch {
+          // Best-effort — if final snapshot fails, we still destroy.
+          // The user is explicitly requesting destruction.
+          finalSnapshotId = null;
+        }
+      }
+
+      // --- Step 2: Destroy the Fly.io machine ---
+      if (row.fly_machine_id) {
+        try {
+          await destroyMachine(row.fly_machine_id);
+        } catch (err) {
+          const message =
+            err instanceof Error ? err.message : 'Unknown error';
+          return reply.status(500).send({
+            error: `Failed to destroy Fly.io machine: ${message}`,
+            code: 'DESTROY_MACHINE_FAILED',
+            statusCode: 500,
+          });
+        }
+      }
+
+      // --- Step 3: Delete non-final snapshots from R2 storage ---
+      // Fetch all snapshot R2 keys for this database (excluding the
+      // final safety snapshot we just created, which stays for 24h).
+      interface SnapshotKeyRow {
+        id: string;
+        r2_key: string;
+      }
+      const snapshotRows = db
+        .prepare(
+          'SELECT id, r2_key FROM snapshots WHERE database_id = ? AND user_id = ?',
+        )
+        .all(row.id, user.userId) as SnapshotKeyRow[];
+
+      for (const snap of snapshotRows) {
+        // Skip the final safety snapshot — it stays in R2 for 24h.
+        if (snap.id === finalSnapshotId) continue;
+        try {
+          await deleteSnapshot(snap.r2_key);
+        } catch {
+          // Best-effort cleanup — continue even if individual deletes fail.
+        }
+      }
+
+      // --- Step 4: Delete non-final snapshot records from DB ---
+      if (finalSnapshotId) {
+        db.prepare(
+          'DELETE FROM snapshots WHERE database_id = ? AND user_id = ? AND id != ?',
+        ).run(row.id, user.userId, finalSnapshotId);
+      } else {
+        db.prepare(
+          'DELETE FROM snapshots WHERE database_id = ? AND user_id = ?',
+        ).run(row.id, user.userId);
+      }
+
+      // --- Step 5: Delete the database record ---
+      db.prepare('DELETE FROM databases WHERE id = ? AND user_id = ?').run(
+        row.id,
+        user.userId,
+      );
+
+      const responseData: DestroyDatabaseResponse = {
+        destroyed: true,
+        name,
+        final_snapshot_id: finalSnapshotId,
+      };
+
+      return reply.send({ data: responseData });
     },
   );
 }

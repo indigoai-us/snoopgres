@@ -136,6 +136,13 @@ export interface ListDatabasesResponse {
 /** Response from getting database info. */
 export type InfoDatabaseResponse = DatabaseInfo;
 
+/** Response from destroying a database. */
+export interface DestroyDatabaseResponse {
+  destroyed: true;
+  name: string;
+  final_snapshot_id: string | null;
+}
+
 // ---------------------------------------------------------------------------
 // Migration types
 // ---------------------------------------------------------------------------

@@ -147,6 +147,44 @@ export async function provisionDatabase(
 }
 
 /**
+ * Destroy (delete) a Fly.io machine.
+ *
+ * Sends a DELETE request to the Machines API, which stops the machine
+ * and removes it permanently including any attached volumes.
+ *
+ * @param machineId The Fly.io machine ID to destroy.
+ * @param force If true, force-stop the machine before deletion.
+ */
+export async function destroyMachine(
+  machineId: string,
+  force = true,
+): Promise<void> {
+  const token = getFlyToken();
+  const appName = getFlyAppName();
+  const url = `${FLY_API_BASE}/apps/${appName}/machines/${machineId}${force ? '?force=true' : ''}`;
+
+  const response = await fetch(url, {
+    method: 'DELETE',
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+  });
+
+  if (!response.ok) {
+    let errorMessage = `Fly.io machine deletion failed (status ${String(response.status)})`;
+    try {
+      const errorBody = (await response.json()) as { error?: string };
+      if (errorBody.error) {
+        errorMessage = `Fly.io: ${errorBody.error}`;
+      }
+    } catch {
+      // Ignore JSON parse errors on error responses.
+    }
+    throw new Error(errorMessage);
+  }
+}
+
+/**
  * Wait for a Fly.io machine to reach "started" state.
  * Polls the machine status with exponential backoff.
  *

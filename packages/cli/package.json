@@ -1,6 +1,6 @@
 {
   "name": "snoopgres",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "CLI-first managed Postgres. No dashboard, no bloat, just database.",
   "type": "module",
   "main": "./dist/index.js",
@@ -15,8 +15,33 @@
     "clean": "rm -rf dist"
   },
   "files": [
-    "dist"
+    "dist",
+    "README.md"
   ],
+  "keywords": [
+    "postgres",
+    "postgresql",
+    "database",
+    "managed",
+    "cli",
+    "devtools",
+    "mcp",
+    "ai-agents",
+    "serverless",
+    "usage-based"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/snoopgres/snoopgres.git",
+    "directory": "packages/cli"
+  },
+  "homepage": "https://snoopgres.dev",
+  "bugs": {
+    "url": "https://github.com/snoopgres/snoopgres/issues"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.27.1",
     "@snoopgres/shared": "workspace:*",

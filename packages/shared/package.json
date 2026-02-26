@@ -17,5 +17,8 @@
     "clean": "rm -rf dist"
   },
   "files": ["dist"],
-  "license": "MIT"
+  "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  }
 }

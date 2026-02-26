@@ -62,7 +62,7 @@ async function execOnMachine(
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({
-      cmd: command,
+      cmd: command.join(' '),
     }),
   });
 
@@ -171,7 +171,8 @@ export async function restoreDump(options: RestoreOptions): Promise<void> {
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({
-      cmd: ['psql', '-U', username, '-d', dbName, '-c', sql],
+      cmd: `psql -U ${username} -d ${dbName}`,
+      stdin: sql,
     }),
   });
 

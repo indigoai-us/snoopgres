@@ -58,9 +58,12 @@ export async function apiRequest<T>(options: RequestOptions): Promise<T> {
   const { method, path, body, requiresAuth = false } = options;
 
   const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
     Accept: 'application/json',
   };
+
+  if (body != null) {
+    headers['Content-Type'] = 'application/json';
+  }
 
   if (requiresAuth) {
     const apiKey = getApiKey();

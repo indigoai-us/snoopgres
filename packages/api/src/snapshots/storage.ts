@@ -4,25 +4,28 @@
  * Stores and retrieves compressed pg_dump snapshots in Cloudflare R2
  * (S3-compatible, no egress fees).
  *
+ * Uses @aws-sdk/client-s3 for proper AWS Signature V4 authentication.
+ *
  * Requires environment variables:
- * - R2_ENDPOINT       — Cloudflare R2 endpoint URL
- * - R2_ACCESS_KEY_ID  — R2 access key ID
+ * - R2_ENDPOINT         — Cloudflare R2 endpoint URL
+ * - R2_ACCESS_KEY_ID    — R2 access key ID
  * - R2_SECRET_ACCESS_KEY — R2 secret access key
- * - R2_BUCKET         — R2 bucket name (default: snoopgres-snapshots)
+ * - R2_BUCKET           — R2 bucket name (default: snoopgres-snapshots)
  */
 
-/**
- * R2 configuration from environment.
- */
-interface R2Config {
-  endpoint: string;
-  accessKeyId: string;
-  secretAccessKey: string;
-  bucket: string;
-}
+import {
+  S3Client,
+  PutObjectCommand,
+  GetObjectCommand,
+  DeleteObjectCommand,
+} from '@aws-sdk/client-s3';
 
-/** Get R2 configuration from environment variables. */
-function getR2Config(): R2Config {
+let s3Client: S3Client | null = null;
+
+/** Get or create the singleton S3 client configured for R2. */
+function getClient(): S3Client {
+  if (s3Client) return s3Client;
+
   const endpoint = process.env['R2_ENDPOINT'];
   if (!endpoint) {
     throw new Error('R2_ENDPOINT environment variable is required for snapshot storage');
@@ -38,9 +41,21 @@ function getR2Config(): R2Config {
     throw new Error('R2_SECRET_ACCESS_KEY environment variable is required for snapshot storage');
   }
 
-  const bucket = process.env['R2_BUCKET'] ?? 'snoopgres-snapshots';
+  s3Client = new S3Client({
+    region: 'auto',
+    endpoint,
+    credentials: {
+      accessKeyId,
+      secretAccessKey,
+    },
+  });
 
-  return { endpoint, accessKeyId, secretAccessKey, bucket };
+  return s3Client;
+}
+
+/** Get the bucket name from environment. */
+function getBucket(): string {
+  return process.env['R2_BUCKET_NAME'] ?? process.env['R2_BUCKET'] ?? 'snoopgres-snapshots';
 }
 
 /**
@@ -57,14 +72,6 @@ export function snapshotKey(
 }
 
 /**
- * Build an S3-compatible presigned-style URL for R2.
- *
- * For simplicity, we use basic auth headers with the S3 API rather than
- * implementing full AWS Signature V4. The @aws-sdk/client-s3 package
- * handles this in production — this module wraps the interaction.
- */
-
-/**
  * Upload a snapshot buffer to R2.
  *
  * @param key  - The R2 object key.
@@ -75,31 +82,20 @@ export async function uploadSnapshot(
   key: string,
   data: Buffer,
 ): Promise<number> {
-  const config = getR2Config();
-  const url = `${config.endpoint}/${config.bucket}/${key}`;
+  const client = getClient();
 
-  const response = await fetch(url, {
-    method: 'PUT',
-    headers: {
-      'Content-Type': 'application/gzip',
-      'Content-Length': String(data.length),
-      'x-amz-content-sha256': 'UNSIGNED-PAYLOAD',
-      Authorization: buildBasicAuth(config.accessKeyId, config.secretAccessKey),
-    },
-    body: data,
-  });
-
-  if (!response.ok) {
-    let errorMessage = `R2 upload failed (status ${String(response.status)})`;
-    try {
-      const body = await response.text();
-      if (body) {
-        errorMessage = `R2 upload failed: ${body}`;
-      }
-    } catch {
-      // Ignore body parse errors.
-    }
-    throw new Error(errorMessage);
+  try {
+    await client.send(
+      new PutObjectCommand({
+        Bucket: getBucket(),
+        Key: key,
+        Body: data,
+        ContentType: 'application/gzip',
+      }),
+    );
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Unknown error';
+    throw new Error(`R2 upload failed: ${message}`);
   }
 
   return data.length;
@@ -112,26 +108,32 @@ export async function uploadSnapshot(
  * @returns The gzipped pg_dump data as a Buffer.
  */
 export async function downloadSnapshot(key: string): Promise<Buffer> {
-  const config = getR2Config();
-  const url = `${config.endpoint}/${config.bucket}/${key}`;
+  const client = getClient();
 
-  const response = await fetch(url, {
-    method: 'GET',
-    headers: {
-      'x-amz-content-sha256': 'UNSIGNED-PAYLOAD',
-      Authorization: buildBasicAuth(config.accessKeyId, config.secretAccessKey),
-    },
-  });
+  try {
+    const response = await client.send(
+      new GetObjectCommand({
+        Bucket: getBucket(),
+        Key: key,
+      }),
+    );
 
-  if (!response.ok) {
-    if (response.status === 404) {
+    if (!response.Body) {
+      throw new Error('Empty response body from R2');
+    }
+
+    const chunks: Uint8Array[] = [];
+    for await (const chunk of response.Body as AsyncIterable<Uint8Array>) {
+      chunks.push(chunk);
+    }
+    return Buffer.concat(chunks);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Unknown error';
+    if (message.includes('NoSuchKey') || message.includes('404')) {
       throw new Error(`Snapshot not found in storage (key: ${key})`);
     }
-    throw new Error(`R2 download failed (status ${String(response.status)})`);
+    throw new Error(`R2 download failed: ${message}`);
   }
-
-  const arrayBuffer = await response.arrayBuffer();
-  return Buffer.from(arrayBuffer);
 }
 
 /**
@@ -140,26 +142,20 @@ export async function downloadSnapshot(key: string): Promise<Buffer> {
  * @param key - The R2 object key.
  */
 export async function deleteSnapshot(key: string): Promise<void> {
-  const config = getR2Config();
-  const url = `${config.endpoint}/${config.bucket}/${key}`;
+  const client = getClient();
 
-  const response = await fetch(url, {
-    method: 'DELETE',
-    headers: {
-      'x-amz-content-sha256': 'UNSIGNED-PAYLOAD',
-      Authorization: buildBasicAuth(config.accessKeyId, config.secretAccessKey),
-    },
-  });
-
-  // 204 No Content is the expected success response for DELETE.
-  // 404 is also acceptable (already deleted).
-  if (!response.ok && response.status !== 404) {
-    throw new Error(`R2 delete failed (status ${String(response.status)})`);
+  try {
+    await client.send(
+      new DeleteObjectCommand({
+        Bucket: getBucket(),
+        Key: key,
+      }),
+    );
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Unknown error';
+    // Ignore "not found" on delete — already gone.
+    if (!message.includes('NoSuchKey') && !message.includes('404')) {
+      throw new Error(`R2 delete failed: ${message}`);
+    }
   }
-}
-
-/** Build a basic auth header value. */
-function buildBasicAuth(accessKeyId: string, secretAccessKey: string): string {
-  const credentials = Buffer.from(`${accessKeyId}:${secretAccessKey}`).toString('base64');
-  return `Basic ${credentials}`;
 }

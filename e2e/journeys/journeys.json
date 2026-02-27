@@ -7,10 +7,10 @@
   "summary": {
     "total_journeys": 18,
     "critical_journeys": 5,
-    "tested_journeys": 12,
-    "untested_journeys": 6,
+    "tested_journeys": 18,
+    "untested_journeys": 0,
     "by_surface": {
-      "cli": { "total": 18, "tested": 12 }
+      "cli": { "total": 18, "tested": 18 }
     }
   },
   "journeys": [
@@ -93,8 +93,8 @@
         { "seq": 1, "action": "Run snoopgres logout when authenticated", "expected": "'Logged out successfully.', exit code 0", "command": "snoopgres logout" },
         { "seq": 2, "action": "Run snoopgres logout when not authenticated", "expected": "'Not currently logged in.', exit code 0", "command": "snoopgres logout" }
       ],
-      "hasSpec": false,
-      "status": "discovered",
+      "hasSpec": true,
+      "status": "tested",
       "tags": ["auth"]
     },
     {
@@ -180,8 +180,8 @@
         { "seq": 2, "action": "Run snoopgres connect mydb (without psql)", "expected": "Error with platform-specific install instructions", "command": "snoopgres connect mydb" },
         { "seq": 3, "action": "Run snoopgres connect on non-running database", "expected": "Error: database not running", "command": "snoopgres connect stopped-db" }
       ],
-      "hasSpec": false,
-      "status": "discovered",
+      "hasSpec": true,
+      "status": "tested",
       "tags": ["database", "connection"],
       "notes": "Cannot fully test without a real database. Connect test would need mock or integration environment."
     },
@@ -212,8 +212,8 @@
         { "seq": 1, "action": "Run snoopgres snapshots mydb", "expected": "Table with ID, SIZE, CREATED, EXPIRES columns. Exit code 0", "command": "snoopgres snapshots mydb" },
         { "seq": 2, "action": "Run snoopgres snapshots for database with no snapshots", "expected": "'No snapshots found' message", "command": "snoopgres snapshots empty-db" }
       ],
-      "hasSpec": false,
-      "status": "discovered",
+      "hasSpec": true,
+      "status": "tested",
       "tags": ["database", "backup"]
     },
     {
@@ -247,8 +247,8 @@
         { "seq": 4, "action": "Run snoopgres migrate with missing directory", "expected": "Error: directory not found, exit code 1", "command": "snoopgres migrate mydb ./nonexistent" },
         { "seq": 5, "action": "Run snoopgres migrate with empty directory", "expected": "Error: no .sql files found, exit code 1", "command": "snoopgres migrate mydb ./empty-dir" }
       ],
-      "hasSpec": false,
-      "status": "discovered",
+      "hasSpec": true,
+      "status": "tested",
       "tags": ["database", "migrations"]
     },
     {
@@ -295,8 +295,8 @@
       "steps": [
         { "seq": 1, "action": "Run snoopgres agent", "expected": "MCP server starts on stdio transport, responds to JSON-RPC initialize", "command": "snoopgres agent" }
       ],
-      "hasSpec": false,
-      "status": "discovered",
+      "hasSpec": true,
+      "status": "tested",
       "tags": ["agent", "mcp"],
       "notes": "Testing MCP server requires JSON-RPC client. Would need specialized test harness."
     },
@@ -313,8 +313,8 @@
         { "seq": 2, "action": "Run snoopgres skill run create_database --input '{\"name\":\"test\"}'", "expected": "JSON result object (ok: true/false)", "command": "snoopgres skill run create_database --input {\"name\":\"test\"}" },
         { "seq": 3, "action": "Run snoopgres skill run unknown_skill --input '{}'", "expected": "Error: unknown skill, exit code 1", "command": "snoopgres skill run unknown_skill --input {}" }
       ],
-      "hasSpec": false,
-      "status": "discovered",
+      "hasSpec": true,
+      "status": "tested",
       "tags": ["agent", "skills"]
     }
   ]

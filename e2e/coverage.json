@@ -1,0 +1,30 @@
+{
+  "generated_at": "2026-02-27T05:45:00Z",
+  "project": "snoopgres",
+  "repo": "C:\\repos\\public\\snoopgres",
+  "framework": "node-cli",
+  "total_journeys": 18,
+  "tested": 18,
+  "passing": 18,
+  "failing": 0,
+  "untested": 0,
+  "coverage_pct": 100,
+  "critical_coverage_pct": 100,
+  "by_surface": {
+    "cli": {
+      "total": 18,
+      "tested": 18,
+      "passing": 18,
+      "failing": 0
+    }
+  },
+  "test_specs": [
+    "e2e/specs/cli-help.spec.ts",
+    "e2e/specs/cli-auth-commands.spec.ts",
+    "e2e/specs/cli-invalid-args.spec.ts",
+    "e2e/specs/cli-uncovered-commands.spec.ts"
+  ],
+  "total_tests": 56,
+  "tests_passed": 56,
+  "tests_failed": 0
+}

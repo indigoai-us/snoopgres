@@ -1,0 +1,321 @@
+{
+  "version": "1.0",
+  "project": "snoopgres",
+  "repo": "C:\\repos\\public\\snoopgres",
+  "generated_at": "2026-02-26T20:00:00Z",
+  "framework": "node-cli",
+  "summary": {
+    "total_journeys": 18,
+    "critical_journeys": 5,
+    "tested_journeys": 0,
+    "untested_journeys": 18,
+    "by_surface": {
+      "cli": { "total": 18, "tested": 0 }
+    }
+  },
+  "journeys": [
+    {
+      "id": "J-001",
+      "title": "Show help and version",
+      "description": "User runs snoopgres with no arguments or --help/--version flags to understand available commands. This is the first interaction most users have.",
+      "surface": "cli",
+      "critical": false,
+      "auth": "none",
+      "route": "snoopgres --help",
+      "steps": [
+        { "seq": 1, "action": "Run snoopgres with no arguments", "expected": "Help text printed to stdout listing all commands", "command": "snoopgres" },
+        { "seq": 2, "action": "Run snoopgres --help", "expected": "Same help text, exit code 0", "command": "snoopgres --help" },
+        { "seq": 3, "action": "Run snoopgres --version", "expected": "Version string printed (e.g., '0.1.1'), exit code 0", "command": "snoopgres --version" }
+      ],
+      "hasSpec": false,
+      "status": "discovered",
+      "tags": ["help", "entrypoint"]
+    },
+    {
+      "id": "J-002",
+      "title": "Signup flow",
+      "description": "User creates a new snoopgres account via the CLI. This is the account creation entry point.",
+      "surface": "cli",
+      "critical": true,
+      "auth": "none",
+      "route": "snoopgres signup",
+      "steps": [
+        { "seq": 1, "action": "Run snoopgres signup --email test@example.com --password SecureP4ss!", "expected": "Account created message with email, exit code 0", "command": "snoopgres signup --email test@example.com --password SecureP4ss!" },
+        { "seq": 2, "action": "Run snoopgres signup with short password", "expected": "Error: 'Password must be at least 8 characters', exit code 1", "command": "snoopgres signup --email test@example.com --password short" },
+        { "seq": 3, "action": "Run snoopgres signup in non-interactive mode without flags", "expected": "Error about missing flags, exit code 1", "command": "echo '' | snoopgres signup" }
+      ],
+      "hasSpec": false,
+      "status": "discovered",
+      "tags": ["auth", "onboarding"]
+    },
+    {
+      "id": "J-003",
+      "title": "Login flow",
+      "description": "User authenticates with existing credentials. Critical for all subsequent authenticated operations.",
+      "surface": "cli",
+      "critical": true,
+      "auth": "none",
+      "route": "snoopgres login",
+      "steps": [
+        { "seq": 1, "action": "Run snoopgres login --email user@example.com --password pass", "expected": "Success: 'Logged in as user@example.com', exit code 0", "command": "snoopgres login --email user@example.com --password pass" },
+        { "seq": 2, "action": "Run snoopgres login with wrong password", "expected": "Error: 'Invalid credentials', exit code non-zero", "command": "snoopgres login --email user@example.com --password wrong" },
+        { "seq": 3, "action": "Run snoopgres login without flags in piped mode", "expected": "Error about missing flags, exit code 1", "command": "echo '' | snoopgres login" }
+      ],
+      "hasSpec": false,
+      "status": "discovered",
+      "tags": ["auth"]
+    },
+    {
+      "id": "J-004",
+      "title": "Whoami check",
+      "description": "User verifies their current authentication status.",
+      "surface": "cli",
+      "critical": false,
+      "auth": "user",
+      "route": "snoopgres whoami",
+      "steps": [
+        { "seq": 1, "action": "Run snoopgres whoami when authenticated", "expected": "Email address printed to stdout, exit code 0", "command": "snoopgres whoami" },
+        { "seq": 2, "action": "Run snoopgres whoami when not authenticated", "expected": "Error: 'Not authenticated. Run snoopgres login first.', exit code non-zero", "command": "snoopgres whoami" }
+      ],
+      "hasSpec": false,
+      "status": "discovered",
+      "tags": ["auth"]
+    },
+    {
+      "id": "J-005",
+      "title": "Logout flow",
+      "description": "User removes stored credentials from the local config.",
+      "surface": "cli",
+      "critical": false,
+      "auth": "user",
+      "route": "snoopgres logout",
+      "steps": [
+        { "seq": 1, "action": "Run snoopgres logout when authenticated", "expected": "'Logged out successfully.', exit code 0", "command": "snoopgres logout" },
+        { "seq": 2, "action": "Run snoopgres logout when not authenticated", "expected": "'Not currently logged in.', exit code 0", "command": "snoopgres logout" }
+      ],
+      "hasSpec": false,
+      "status": "discovered",
+      "tags": ["auth"]
+    },
+    {
+      "id": "J-006",
+      "title": "Create database",
+      "description": "User provisions a new Postgres database. This is the primary value action of the product.",
+      "surface": "cli",
+      "critical": true,
+      "auth": "user",
+      "route": "snoopgres create <name>",
+      "steps": [
+        { "seq": 1, "action": "Run snoopgres create mydb", "expected": "Database created message with name, region, tier, status, connection string. Exit code 0", "command": "snoopgres create mydb" },
+        { "seq": 2, "action": "Run snoopgres create mydb --region sfo --tier pro", "expected": "Database created in sfo region on pro tier, exit code 0", "command": "snoopgres create mydb --region sfo --tier pro" },
+        { "seq": 3, "action": "Run snoopgres create with invalid name", "expected": "Error about invalid name format, exit code 1", "command": "snoopgres create INVALID!" },
+        { "seq": 4, "action": "Run snoopgres create with invalid region", "expected": "Error listing valid regions, exit code 1", "command": "snoopgres create mydb --region mars" },
+        { "seq": 5, "action": "Run snoopgres create with invalid tier", "expected": "Error listing valid tiers, exit code 1", "command": "snoopgres create mydb --tier mega" }
+      ],
+      "hasSpec": false,
+      "status": "discovered",
+      "tags": ["database", "provisioning", "core"]
+    },
+    {
+      "id": "J-007",
+      "title": "List databases",
+      "description": "User lists all their provisioned databases with status overview.",
+      "surface": "cli",
+      "critical": false,
+      "auth": "user",
+      "route": "snoopgres list",
+      "steps": [
+        { "seq": 1, "action": "Run snoopgres list with existing databases", "expected": "Table with NAME, REGION, PLAN, STATUS, CREATED columns. Exit code 0", "command": "snoopgres list" },
+        { "seq": 2, "action": "Run snoopgres list with no databases", "expected": "'No databases found' message with create hint. Exit code 0", "command": "snoopgres list" },
+        { "seq": 3, "action": "Run snoopgres ls (alias)", "expected": "Same output as snoopgres list", "command": "snoopgres ls" },
+        { "seq": 4, "action": "Run snoopgres list --json", "expected": "JSON output with databases array and count", "command": "snoopgres list --json" }
+      ],
+      "hasSpec": false,
+      "status": "discovered",
+      "tags": ["database", "listing"]
+    },
+    {
+      "id": "J-008",
+      "title": "Database info",
+      "description": "User views detailed information about a specific database.",
+      "surface": "cli",
+      "critical": false,
+      "auth": "user",
+      "route": "snoopgres info <name>",
+      "steps": [
+        { "seq": 1, "action": "Run snoopgres info mydb", "expected": "Detailed output: status, region, plan, created, updated, connection string. Exit code 0", "command": "snoopgres info mydb" },
+        { "seq": 2, "action": "Run snoopgres info nonexistent", "expected": "Error: database not found, exit code 1", "command": "snoopgres info nonexistent" }
+      ],
+      "hasSpec": false,
+      "status": "discovered",
+      "tags": ["database"]
+    },
+    {
+      "id": "J-009",
+      "title": "Get connection string",
+      "description": "User retrieves the bare connection string for piping to other tools.",
+      "surface": "cli",
+      "critical": false,
+      "auth": "user",
+      "route": "snoopgres connstring <name>",
+      "steps": [
+        { "seq": 1, "action": "Run snoopgres connstring mydb", "expected": "Bare postgresql:// connection string on stdout, no decoration. Exit code 0", "command": "snoopgres connstring mydb" },
+        { "seq": 2, "action": "Run snoopgres connstring mydb --json", "expected": "JSON with name and connstring fields", "command": "snoopgres connstring mydb --json" },
+        { "seq": 3, "action": "Run snoopgres connstring on provisioning database", "expected": "Error: connection string not available yet", "command": "snoopgres connstring provisioning-db" }
+      ],
+      "hasSpec": false,
+      "status": "discovered",
+      "tags": ["database", "connection"]
+    },
+    {
+      "id": "J-010",
+      "title": "Connect to database via psql",
+      "description": "User opens an interactive psql session to a running database.",
+      "surface": "cli",
+      "critical": false,
+      "auth": "user",
+      "route": "snoopgres connect <name>",
+      "steps": [
+        { "seq": 1, "action": "Run snoopgres connect mydb (with psql installed)", "expected": "psql session launched with inherited stdio. Exit code matches psql exit", "command": "snoopgres connect mydb" },
+        { "seq": 2, "action": "Run snoopgres connect mydb (without psql)", "expected": "Error with platform-specific install instructions", "command": "snoopgres connect mydb" },
+        { "seq": 3, "action": "Run snoopgres connect on non-running database", "expected": "Error: database not running", "command": "snoopgres connect stopped-db" }
+      ],
+      "hasSpec": false,
+      "status": "discovered",
+      "tags": ["database", "connection"],
+      "notes": "Cannot fully test without a real database. Connect test would need mock or integration environment."
+    },
+    {
+      "id": "J-011",
+      "title": "Create snapshot",
+      "description": "User creates a backup snapshot of a database via pg_dump.",
+      "surface": "cli",
+      "critical": true,
+      "auth": "user",
+      "route": "snoopgres snapshot <name>",
+      "steps": [
+        { "seq": 1, "action": "Run snoopgres snapshot mydb", "expected": "Snapshot created message with ID, database name, size, compressed status, timestamps. Exit code 0", "command": "snoopgres snapshot mydb" }
+      ],
+      "hasSpec": false,
+      "status": "discovered",
+      "tags": ["database", "backup"]
+    },
+    {
+      "id": "J-012",
+      "title": "List snapshots",
+      "description": "User lists available snapshots for a database.",
+      "surface": "cli",
+      "critical": false,
+      "auth": "user",
+      "route": "snoopgres snapshots <name>",
+      "steps": [
+        { "seq": 1, "action": "Run snoopgres snapshots mydb", "expected": "Table with ID, SIZE, CREATED, EXPIRES columns. Exit code 0", "command": "snoopgres snapshots mydb" },
+        { "seq": 2, "action": "Run snoopgres snapshots for database with no snapshots", "expected": "'No snapshots found' message", "command": "snoopgres snapshots empty-db" }
+      ],
+      "hasSpec": false,
+      "status": "discovered",
+      "tags": ["database", "backup"]
+    },
+    {
+      "id": "J-013",
+      "title": "Restore from snapshot",
+      "description": "User restores a database from a previous snapshot. Destructive operation requiring confirmation.",
+      "surface": "cli",
+      "critical": true,
+      "auth": "user",
+      "route": "snoopgres restore <name> <snapshot-id>",
+      "steps": [
+        { "seq": 1, "action": "Run snoopgres restore mydb snap-123 --confirm", "expected": "Database restored message with snapshot ID and timestamp. Exit code 0", "command": "snoopgres restore mydb snap-123 --confirm" },
+        { "seq": 2, "action": "Run snoopgres restore without --confirm", "expected": "Error: requires --confirm flag, exit code 1", "command": "snoopgres restore mydb snap-123" }
+      ],
+      "hasSpec": false,
+      "status": "discovered",
+      "tags": ["database", "backup", "destructive"]
+    },
+    {
+      "id": "J-014",
+      "title": "Apply SQL migrations",
+      "description": "User applies SQL migration files to a database from a local directory.",
+      "surface": "cli",
+      "critical": false,
+      "auth": "user",
+      "route": "snoopgres migrate <name> [path]",
+      "steps": [
+        { "seq": 1, "action": "Run snoopgres migrate mydb ./migrations", "expected": "Applied N migration(s) message, exit code 0", "command": "snoopgres migrate mydb ./migrations" },
+        { "seq": 2, "action": "Run snoopgres migrate mydb ./migrations --status", "expected": "Table showing applied vs pending migrations", "command": "snoopgres migrate mydb ./migrations --status" },
+        { "seq": 3, "action": "Run snoopgres migrate mydb ./migrations --dry-run", "expected": "Dry run showing what would be applied, no actual execution", "command": "snoopgres migrate mydb ./migrations --dry-run" },
+        { "seq": 4, "action": "Run snoopgres migrate with missing directory", "expected": "Error: directory not found, exit code 1", "command": "snoopgres migrate mydb ./nonexistent" },
+        { "seq": 5, "action": "Run snoopgres migrate with empty directory", "expected": "Error: no .sql files found, exit code 1", "command": "snoopgres migrate mydb ./empty-dir" }
+      ],
+      "hasSpec": false,
+      "status": "discovered",
+      "tags": ["database", "migrations"]
+    },
+    {
+      "id": "J-015",
+      "title": "Destroy database",
+      "description": "User permanently destroys a database. Destructive operation with safety prompts.",
+      "surface": "cli",
+      "critical": false,
+      "auth": "user",
+      "route": "snoopgres destroy <name>",
+      "steps": [
+        { "seq": 1, "action": "Run snoopgres destroy mydb --confirm", "expected": "Database destroyed message with final snapshot ID. Exit code 0", "command": "snoopgres destroy mydb --confirm" },
+        { "seq": 2, "action": "Run snoopgres destroy mydb without --confirm (piped)", "expected": "Error: requires --confirm flag, exit code 1", "command": "echo '' | snoopgres destroy mydb" }
+      ],
+      "hasSpec": false,
+      "status": "discovered",
+      "tags": ["database", "destructive"]
+    },
+    {
+      "id": "J-016",
+      "title": "Billing overview",
+      "description": "User views usage costs and free tier status.",
+      "surface": "cli",
+      "critical": false,
+      "auth": "user",
+      "route": "snoopgres billing",
+      "steps": [
+        { "seq": 1, "action": "Run snoopgres billing", "expected": "Billing period, gross/net cost, free tier remaining, per-database table. Exit code 0", "command": "snoopgres billing" },
+        { "seq": 2, "action": "Run snoopgres billing upgrade mydb --tier pro", "expected": "Tier changed message with previous and new tier", "command": "snoopgres billing upgrade mydb --tier pro" },
+        { "seq": 3, "action": "Run snoopgres billing portal", "expected": "Stripe billing portal URL printed", "command": "snoopgres billing portal" }
+      ],
+      "hasSpec": false,
+      "status": "discovered",
+      "tags": ["billing"]
+    },
+    {
+      "id": "J-017",
+      "title": "Agent MCP server",
+      "description": "User starts the MCP server for AI agent tool access.",
+      "surface": "cli",
+      "critical": false,
+      "auth": "user",
+      "route": "snoopgres agent",
+      "steps": [
+        { "seq": 1, "action": "Run snoopgres agent", "expected": "MCP server starts on stdio transport, responds to JSON-RPC initialize", "command": "snoopgres agent" }
+      ],
+      "hasSpec": false,
+      "status": "discovered",
+      "tags": ["agent", "mcp"],
+      "notes": "Testing MCP server requires JSON-RPC client. Would need specialized test harness."
+    },
+    {
+      "id": "J-018",
+      "title": "Skill interface",
+      "description": "User invokes skills directly via CLI for structured agent interactions.",
+      "surface": "cli",
+      "critical": false,
+      "auth": "user",
+      "route": "snoopgres skill",
+      "steps": [
+        { "seq": 1, "action": "Run snoopgres skill list", "expected": "JSON array of available skills with name and description", "command": "snoopgres skill list" },
+        { "seq": 2, "action": "Run snoopgres skill run create_database --input '{\"name\":\"test\"}'", "expected": "JSON result object (ok: true/false)", "command": "snoopgres skill run create_database --input {\"name\":\"test\"}" },
+        { "seq": 3, "action": "Run snoopgres skill run unknown_skill --input '{}'", "expected": "Error: unknown skill, exit code 1", "command": "snoopgres skill run unknown_skill --input {}" }
+      ],
+      "hasSpec": false,
+      "status": "discovered",
+      "tags": ["agent", "skills"]
+    }
+  ]
+}

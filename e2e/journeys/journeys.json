@@ -7,10 +7,10 @@
   "summary": {
     "total_journeys": 18,
     "critical_journeys": 5,
-    "tested_journeys": 0,
-    "untested_journeys": 18,
+    "tested_journeys": 12,
+    "untested_journeys": 6,
     "by_surface": {
-      "cli": { "total": 18, "tested": 0 }
+      "cli": { "total": 18, "tested": 12 }
     }
   },
   "journeys": [
@@ -27,8 +27,8 @@
         { "seq": 2, "action": "Run snoopgres --help", "expected": "Same help text, exit code 0", "command": "snoopgres --help" },
         { "seq": 3, "action": "Run snoopgres --version", "expected": "Version string printed (e.g., '0.1.1'), exit code 0", "command": "snoopgres --version" }
       ],
-      "hasSpec": false,
-      "status": "discovered",
+      "hasSpec": true,
+      "status": "tested",
       "tags": ["help", "entrypoint"]
     },
     {
@@ -44,8 +44,8 @@
         { "seq": 2, "action": "Run snoopgres signup with short password", "expected": "Error: 'Password must be at least 8 characters', exit code 1", "command": "snoopgres signup --email test@example.com --password short" },
         { "seq": 3, "action": "Run snoopgres signup in non-interactive mode without flags", "expected": "Error about missing flags, exit code 1", "command": "echo '' | snoopgres signup" }
       ],
-      "hasSpec": false,
-      "status": "discovered",
+      "hasSpec": true,
+      "status": "tested",
       "tags": ["auth", "onboarding"]
     },
     {
@@ -61,8 +61,8 @@
         { "seq": 2, "action": "Run snoopgres login with wrong password", "expected": "Error: 'Invalid credentials', exit code non-zero", "command": "snoopgres login --email user@example.com --password wrong" },
         { "seq": 3, "action": "Run snoopgres login without flags in piped mode", "expected": "Error about missing flags, exit code 1", "command": "echo '' | snoopgres login" }
       ],
-      "hasSpec": false,
-      "status": "discovered",
+      "hasSpec": true,
+      "status": "tested",
       "tags": ["auth"]
     },
     {
@@ -77,8 +77,8 @@
         { "seq": 1, "action": "Run snoopgres whoami when authenticated", "expected": "Email address printed to stdout, exit code 0", "command": "snoopgres whoami" },
         { "seq": 2, "action": "Run snoopgres whoami when not authenticated", "expected": "Error: 'Not authenticated. Run snoopgres login first.', exit code non-zero", "command": "snoopgres whoami" }
       ],
-      "hasSpec": false,
-      "status": "discovered",
+      "hasSpec": true,
+      "status": "tested",
       "tags": ["auth"]
     },
     {
@@ -112,8 +112,8 @@
         { "seq": 4, "action": "Run snoopgres create with invalid region", "expected": "Error listing valid regions, exit code 1", "command": "snoopgres create mydb --region mars" },
         { "seq": 5, "action": "Run snoopgres create with invalid tier", "expected": "Error listing valid tiers, exit code 1", "command": "snoopgres create mydb --tier mega" }
       ],
-      "hasSpec": false,
-      "status": "discovered",
+      "hasSpec": true,
+      "status": "tested",
       "tags": ["database", "provisioning", "core"]
     },
     {
@@ -130,8 +130,8 @@
         { "seq": 3, "action": "Run snoopgres ls (alias)", "expected": "Same output as snoopgres list", "command": "snoopgres ls" },
         { "seq": 4, "action": "Run snoopgres list --json", "expected": "JSON output with databases array and count", "command": "snoopgres list --json" }
       ],
-      "hasSpec": false,
-      "status": "discovered",
+      "hasSpec": true,
+      "status": "tested",
       "tags": ["database", "listing"]
     },
     {
@@ -146,8 +146,8 @@
         { "seq": 1, "action": "Run snoopgres info mydb", "expected": "Detailed output: status, region, plan, created, updated, connection string. Exit code 0", "command": "snoopgres info mydb" },
         { "seq": 2, "action": "Run snoopgres info nonexistent", "expected": "Error: database not found, exit code 1", "command": "snoopgres info nonexistent" }
       ],
-      "hasSpec": false,
-      "status": "discovered",
+      "hasSpec": true,
+      "status": "tested",
       "tags": ["database"]
     },
     {
@@ -163,8 +163,8 @@
         { "seq": 2, "action": "Run snoopgres connstring mydb --json", "expected": "JSON with name and connstring fields", "command": "snoopgres connstring mydb --json" },
         { "seq": 3, "action": "Run snoopgres connstring on provisioning database", "expected": "Error: connection string not available yet", "command": "snoopgres connstring provisioning-db" }
       ],
-      "hasSpec": false,
-      "status": "discovered",
+      "hasSpec": true,
+      "status": "tested",
       "tags": ["database", "connection"]
     },
     {
@@ -196,8 +196,8 @@
       "steps": [
         { "seq": 1, "action": "Run snoopgres snapshot mydb", "expected": "Snapshot created message with ID, database name, size, compressed status, timestamps. Exit code 0", "command": "snoopgres snapshot mydb" }
       ],
-      "hasSpec": false,
-      "status": "discovered",
+      "hasSpec": true,
+      "status": "tested",
       "tags": ["database", "backup"]
     },
     {
@@ -228,8 +228,8 @@
         { "seq": 1, "action": "Run snoopgres restore mydb snap-123 --confirm", "expected": "Database restored message with snapshot ID and timestamp. Exit code 0", "command": "snoopgres restore mydb snap-123 --confirm" },
         { "seq": 2, "action": "Run snoopgres restore without --confirm", "expected": "Error: requires --confirm flag, exit code 1", "command": "snoopgres restore mydb snap-123" }
       ],
-      "hasSpec": false,
-      "status": "discovered",
+      "hasSpec": true,
+      "status": "tested",
       "tags": ["database", "backup", "destructive"]
     },
     {
@@ -263,8 +263,8 @@
         { "seq": 1, "action": "Run snoopgres destroy mydb --confirm", "expected": "Database destroyed message with final snapshot ID. Exit code 0", "command": "snoopgres destroy mydb --confirm" },
         { "seq": 2, "action": "Run snoopgres destroy mydb without --confirm (piped)", "expected": "Error: requires --confirm flag, exit code 1", "command": "echo '' | snoopgres destroy mydb" }
       ],
-      "hasSpec": false,
-      "status": "discovered",
+      "hasSpec": true,
+      "status": "tested",
       "tags": ["database", "destructive"]
     },
     {
@@ -280,8 +280,8 @@
         { "seq": 2, "action": "Run snoopgres billing upgrade mydb --tier pro", "expected": "Tier changed message with previous and new tier", "command": "snoopgres billing upgrade mydb --tier pro" },
         { "seq": 3, "action": "Run snoopgres billing portal", "expected": "Stripe billing portal URL printed", "command": "snoopgres billing portal" }
       ],
-      "hasSpec": false,
-      "status": "discovered",
+      "hasSpec": true,
+      "status": "tested",
       "tags": ["billing"]
     },
     {

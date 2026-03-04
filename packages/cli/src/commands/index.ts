@@ -20,6 +20,7 @@ import { registerWhoami } from './whoami.js';
 import { registerBilling } from './billing.js';
 import { registerAgent } from './agent.js';
 import { registerSkill } from './skill.js';
+import { registerAdmin } from './admin.js';
 
 /** Register every subcommand on the given Commander program instance. */
 export function registerAllCommands(program: Command): void {
@@ -40,4 +41,5 @@ export function registerAllCommands(program: Command): void {
   registerBilling(program);
   registerAgent(program);
   registerSkill(program);
+  registerAdmin(program);
 }

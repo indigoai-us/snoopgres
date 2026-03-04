@@ -83,6 +83,7 @@ function getInlineSchema(): string {
       status TEXT NOT NULL DEFAULT 'provisioning',
       connstring TEXT,
       fly_machine_id TEXT,
+      fly_app_name TEXT,
       stripe_subscription_item_id TEXT,
       compute_hours_item_id TEXT,
       storage_gb_item_id TEXT,

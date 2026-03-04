@@ -1,4 +1,4 @@
-app = 'snoopgres-db-engine'
+app = 'snoopgres-api'
 primary_region = 'ord'
 
 [build]

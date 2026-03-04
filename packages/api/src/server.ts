@@ -56,6 +56,7 @@ export async function buildServer() {
         version: VERSION,
       },
       servers: [
+        { url: 'https://snoopgres-api.fly.dev', description: 'Production' },
         { url: 'http://localhost:3100', description: 'Local development' },
       ],
       components: {

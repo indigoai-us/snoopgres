@@ -71,7 +71,7 @@ Create a new client instance.
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
 | `apiKey` | `string` | `process.env.SNOOPGRES_API_KEY` | API key for authentication |
-| `baseUrl` | `string` | `https://api.snoopgres.dev` | API base URL |
+| `baseUrl` | `string` | `https://snoopgres-api.fly.dev` | API base URL |
 
 ### `client.create(name, options?)`
 

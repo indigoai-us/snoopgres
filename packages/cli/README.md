@@ -36,7 +36,7 @@ snoopgres create my-app-db
 
 # Get the connection string
 snoopgres connstring my-app-db
-# postgres://snoopgres:abc123...@snoopgres-db-engine.fly.dev:5432/my_app_db
+# postgres://snoopgres:abc123...@snoopgres-db-my-app-db.fly.dev:5432/my_app_db
 
 # Use it
 DATABASE_URL=$(snoopgres connstring my-app-db) npx prisma migrate deploy
@@ -141,7 +141,7 @@ snoopgres connstring my-db --json | jq -r '.connstring'
 
 | Variable | Description |
 |----------|-------------|
-| `SNOOPGRES_API_URL` | Override API endpoint (default: `https://snoopgres-db-engine.fly.dev`) |
+| `SNOOPGRES_API_URL` | Override API endpoint (default: `https://snoopgres-api.fly.dev`) |
 | `SNOOPGRES_API_KEY` | API key (alternative to `snoopgres login`) |
 
 ## MCP Integration

@@ -31,6 +31,7 @@ interface DatabaseRow {
   status: string;
   connstring: string | null;
   fly_machine_id: string | null;
+  fly_app_name: string | null;
 }
 
 /** Row shape for snapshot records in SQLite. */
@@ -50,7 +51,7 @@ function findDatabase(userId: number, name: string): DatabaseRow | null {
   const db = getDb();
   const row = db
     .prepare(
-      'SELECT id, user_id, name, region, plan, status, connstring, fly_machine_id FROM databases WHERE user_id = ? AND name = ?',
+      'SELECT id, user_id, name, region, plan, status, connstring, fly_machine_id, fly_app_name FROM databases WHERE user_id = ? AND name = ?',
     )
     .get(userId, name) as DatabaseRow | undefined;
   return row ?? null;
@@ -154,7 +155,7 @@ export async function snapshotRoutes(app: FastifyInstance): Promise<void> {
         });
       }
 
-      if (!database.connstring || !database.fly_machine_id) {
+      if (!database.connstring || !database.fly_machine_id || !database.fly_app_name) {
         return reply.status(500).send({
           error: `Database "${name}" is missing connection info. Please contact support.`,
           code: 'DB_MISSING_INFO',
@@ -170,6 +171,7 @@ export async function snapshotRoutes(app: FastifyInstance): Promise<void> {
         // Run pg_dump on the Fly.io machine and compress.
         const dumpData = await createDump({
           machineId: database.fly_machine_id,
+          flyAppName: database.fly_app_name,
           dbName,
           username,
         });
@@ -413,7 +415,7 @@ export async function snapshotRoutes(app: FastifyInstance): Promise<void> {
         });
       }
 
-      if (!database.connstring || !database.fly_machine_id) {
+      if (!database.connstring || !database.fly_machine_id || !database.fly_app_name) {
         return reply.status(500).send({
           error: `Database "${name}" is missing connection info. Please contact support.`,
           code: 'DB_MISSING_INFO',
@@ -455,6 +457,7 @@ export async function snapshotRoutes(app: FastifyInstance): Promise<void> {
         // Restore via psql on the Fly.io machine.
         await restoreDump({
           machineId: database.fly_machine_id,
+          flyAppName: database.fly_app_name,
           dbName,
           username,
           data,

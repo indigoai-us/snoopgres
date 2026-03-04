@@ -31,13 +31,20 @@ export function registerConnstring(program: Command): void {
           );
         }
 
+        // Ensure sslmode=require is present in the connection string.
+        // The API returns it, but guard against older records without it.
+        let connStr = db.connstring;
+        if (!connStr.includes('sslmode=')) {
+          connStr += (connStr.includes('?') ? '&' : '?') + 'sslmode=require';
+        }
+
         if (isJsonMode()) {
           console.log(
-            JSON.stringify({ name: db.name, connstring: db.connstring }),
+            JSON.stringify({ name: db.name, connstring: connStr }),
           );
         } else {
           // Print bare connection string — no decoration, pipe-friendly.
-          process.stdout.write(db.connstring + '\n');
+          process.stdout.write(connStr + '\n');
         }
       } catch (err) {
         const message =

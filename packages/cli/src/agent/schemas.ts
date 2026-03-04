@@ -46,6 +46,7 @@ export const createDatabaseOutputSchema = z.object({
   region: regionSchema,
   plan: tierSchema.describe('Resource tier of the database'),
   status: z.string(),
+  fly_app_name: z.string().describe('Fly app name hosting this database (e.g. snoopgres-db-{name})'),
   created_at: z.string(),
 });
 
@@ -63,6 +64,7 @@ export const listDatabasesOutputSchema = z.object({
       region: regionSchema,
       plan: tierSchema.describe('Resource tier of the database'),
       status: z.string(),
+      fly_app_name: z.string().describe('Fly app name hosting this database'),
       created_at: z.string(),
     }),
   ),
@@ -83,6 +85,8 @@ export const getInfoOutputSchema = z.object({
   region: regionSchema,
   plan: tierSchema.describe('Resource tier of the database'),
   status: z.string(),
+  fly_app_name: z.string().describe('Fly app name hosting this database (e.g. snoopgres-db-{name})'),
+  hostname: z.string().describe('Hostname for external connections (e.g. snoopgres-db-{name}.fly.dev)'),
   created_at: z.string(),
   updated_at: z.string(),
 });
@@ -192,7 +196,7 @@ export const TOOL_METADATA: ToolMeta[] = [
   {
     name: 'create_database',
     description:
-      'Provision a new Postgres database. Choose a resource tier (starter/pro) for VM size. All databases are usage-billed (compute hours, storage, snapshots). Returns the connection string on success.',
+      'Provision a new Postgres database in its own Fly app. Choose a resource tier (starter/pro) for VM size. All databases are usage-billed (compute hours, storage, snapshots). Returns the TLS-enabled connection string (sslmode=require) and fly_app_name on success.',
   },
   {
     name: 'list_databases',
@@ -200,7 +204,7 @@ export const TOOL_METADATA: ToolMeta[] = [
   },
   {
     name: 'get_info',
-    description: 'Get detailed information about a database including its connection string and resource tier.',
+    description: 'Get detailed information about a database including its TLS-enabled connection string, fly_app_name, hostname, and resource tier.',
   },
   {
     name: 'run_migration',
@@ -223,6 +227,6 @@ export const TOOL_METADATA: ToolMeta[] = [
   },
   {
     name: 'get_connstring',
-    description: 'Get the bare connection string (postgres://...) for a database.',
+    description: 'Get the TLS-enabled connection string (postgres://...?sslmode=require) for a database.',
   },
 ];

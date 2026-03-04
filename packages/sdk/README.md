@@ -23,9 +23,12 @@ import { SnoopgresClient } from '@snoopgres/sdk';
 const client = new SnoopgresClient();
 
 // Create a database (usage-billed, choose a resource tier for VM size)
+// Each database gets its own Fly app with a unique hostname and TLS
 const db = await client.create('my-app-db', { region: 'ord', tier: 'starter' });
 console.log(db.connstring);
-// postgres://user:pass@my-app-db.snoopgres.dev:5432/postgres
+// postgres://snoopgres:pass@snoopgres-db-my-app-db.fly.dev:5432/postgres?sslmode=require
+console.log(db.fly_app_name);
+// snoopgres-db-my-app-db
 
 // List all databases
 const { databases, count } = await client.list();
@@ -33,7 +36,7 @@ console.log(`You have ${count} databases`);
 
 // Get connection info (parsed)
 const conn = await client.connect('my-app-db');
-console.log(conn.host); // my-app-db.snoopgres.dev
+console.log(conn.host); // snoopgres-db-my-app-db.fly.dev
 console.log(conn.port); // 5432
 ```
 
@@ -71,7 +74,7 @@ Create a new client instance.
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
 | `apiKey` | `string` | `process.env.SNOOPGRES_API_KEY` | API key for authentication |
-| `baseUrl` | `string` | `https://api.snoopgres.dev` | API base URL |
+| `baseUrl` | `string` | `https://snoopgres-api.fly.dev` | API base URL |
 
 ### `client.create(name, options?)`
 
@@ -82,7 +85,7 @@ const db = await client.create('analytics-db', {
   region: 'ams', // Amsterdam
   tier: 'pro',   // Dedicated CPU, 1GB RAM
 });
-// => { name, connstring, region, plan, status, created_at }
+// => { name, connstring, region, plan, status, fly_app_name, created_at }
 ```
 
 **Regions:** `ord` (Chicago), `sea` (Seattle), `iad` (Virginia), `lax` (Los Angeles), `ams` (Amsterdam), `fra` (Frankfurt), `sin` (Singapore), `syd` (Sydney)
@@ -119,8 +122,9 @@ Get parsed connection info, useful for passing to database drivers.
 ```typescript
 const conn = await client.connect('my-app-db');
 // => { connstring, host, port, user, password, database }
+// host: 'snoopgres-db-my-app-db.fly.dev'
 
-// Use with pg:
+// Use with pg (TLS is required):
 import pg from 'pg';
 const pool = new pg.Pool({
   host: conn.host,
@@ -128,16 +132,17 @@ const pool = new pg.Pool({
   user: conn.user,
   password: conn.password,
   database: conn.database,
+  ssl: { rejectUnauthorized: false },
 });
 ```
 
 ### `client.connstring(name)`
 
-Shorthand to get just the connection string.
+Shorthand to get just the TLS-enabled connection string.
 
 ```typescript
 const connstring = await client.connstring('my-app-db');
-// => 'postgres://user:pass@host:5432/postgres'
+// => 'postgres://snoopgres:pass@snoopgres-db-my-app-db.fly.dev:5432/postgres?sslmode=require'
 ```
 
 ### `client.migrate(name, files, options?)`
@@ -294,6 +299,8 @@ import type {
   Region,
   DatabaseStatus,
   Database,
+  DatabaseInfo,
+  DatabaseSummary,
 
   // Response types
   CreateDatabaseResponse,

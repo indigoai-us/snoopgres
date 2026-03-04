@@ -1,20 +1,20 @@
 {
-  "generated_at": "2026-02-27T05:45:00Z",
+  "generated_at": "2026-03-04T21:00:00Z",
   "project": "snoopgres",
   "repo": "C:\\repos\\public\\snoopgres",
   "framework": "node-cli",
-  "total_journeys": 18,
-  "tested": 18,
-  "passing": 18,
+  "total_journeys": 19,
+  "tested": 19,
+  "passing": 19,
   "failing": 0,
   "untested": 0,
   "coverage_pct": 100,
   "critical_coverage_pct": 100,
   "by_surface": {
     "cli": {
-      "total": 18,
-      "tested": 18,
-      "passing": 18,
+      "total": 19,
+      "tested": 19,
+      "passing": 19,
       "failing": 0
     }
   },
@@ -22,9 +22,18 @@
     "e2e/specs/cli-help.spec.ts",
     "e2e/specs/cli-auth-commands.spec.ts",
     "e2e/specs/cli-invalid-args.spec.ts",
-    "e2e/specs/cli-uncovered-commands.spec.ts"
+    "e2e/specs/cli-uncovered-commands.spec.ts",
+    "e2e/specs/fly-isolation.spec.ts"
   ],
-  "total_tests": 56,
-  "tests_passed": 56,
-  "tests_failed": 0
+  "total_tests": 66,
+  "tests_passed": 66,
+  "tests_failed": 0,
+  "fly_isolation_audit": {
+    "journeys_added": 1,
+    "journeys_updated": 5,
+    "journeys_deprecated": 0,
+    "new_journey_ids": ["J-019"],
+    "updated_journey_ids": ["J-006", "J-007", "J-008", "J-009", "J-015"],
+    "notes": "Post-project audit for snoopgres-fly-isolation. J-019 added for admin migrate-isolation command. J-006/007/008/009/015 updated to reflect per-app fly_app_name, hostname, and TLS fields."
+  }
 }

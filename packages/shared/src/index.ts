@@ -19,6 +19,8 @@ export interface Database {
   status: DatabaseStatus;
   connstring: string;
   flyMachineId: string;
+  /** Fly app name hosting this database (e.g. snoopgres-db-{name}). */
+  flyAppName: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -104,6 +106,8 @@ export interface CreateDatabaseResponse {
   region: Region;
   plan: Plan;
   status: DatabaseStatus;
+  /** Fly app name hosting this database (e.g. snoopgres-db-{name}). */
+  fly_app_name: string;
   created_at: string;
 }
 
@@ -113,6 +117,8 @@ export interface DatabaseSummary {
   region: Region;
   plan: Plan;
   status: DatabaseStatus;
+  /** Fly app name hosting this database (e.g. snoopgres-db-{name}). */
+  fly_app_name: string;
   created_at: string;
 }
 
@@ -123,6 +129,10 @@ export interface DatabaseInfo {
   region: Region;
   plan: Plan;
   status: DatabaseStatus;
+  /** Fly app name hosting this database (e.g. snoopgres-db-{name}). */
+  fly_app_name: string;
+  /** Hostname derived from fly_app_name (e.g. snoopgres-db-{name}.fly.dev). */
+  hostname: string;
   created_at: string;
   updated_at: string;
 }

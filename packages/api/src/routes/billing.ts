@@ -41,6 +41,7 @@ interface DatabaseBillingRow {
   plan: string;
   status: string;
   fly_machine_id: string | null;
+  fly_app_name: string | null;
 }
 
 /** Register billing routes on the Fastify instance. */
@@ -260,7 +261,7 @@ export async function billingRoutes(app: FastifyInstance): Promise<void> {
       // Look up the database.
       const dbRow = db
         .prepare(
-          'SELECT id, name, plan, status, fly_machine_id FROM databases WHERE user_id = ? AND name = ?',
+          'SELECT id, name, plan, status, fly_machine_id, fly_app_name FROM databases WHERE user_id = ? AND name = ?',
         )
         .get(user.userId, name) as DatabaseBillingRow | undefined;
 
@@ -285,9 +286,9 @@ export async function billingRoutes(app: FastifyInstance): Promise<void> {
       // Resize the Fly.io machine to match the new tier's resources.
       const newConfig: PlanConfig = PLAN_CONFIGS[newTier];
 
-      if (dbRow.fly_machine_id) {
+      if (dbRow.fly_machine_id && dbRow.fly_app_name) {
         try {
-          await resizeMachine(dbRow.fly_machine_id, {
+          await resizeMachine(dbRow.fly_machine_id, dbRow.fly_app_name, {
             cpu_kind: newConfig.cpuKind,
             cpus: newConfig.cpus,
             memory_mb: newConfig.memoryMb,

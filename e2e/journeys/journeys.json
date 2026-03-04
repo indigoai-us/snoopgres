@@ -2,15 +2,15 @@
   "version": "1.0",
   "project": "snoopgres",
   "repo": "C:\\repos\\public\\snoopgres",
-  "generated_at": "2026-02-26T20:00:00Z",
+  "generated_at": "2026-03-04T21:00:00Z",
   "framework": "node-cli",
   "summary": {
-    "total_journeys": 18,
+    "total_journeys": 19,
     "critical_journeys": 5,
-    "tested_journeys": 18,
+    "tested_journeys": 19,
     "untested_journeys": 0,
     "by_surface": {
-      "cli": { "total": 18, "tested": 18 }
+      "cli": { "total": 19, "tested": 19 }
     }
   },
   "journeys": [
@@ -100,14 +100,14 @@
     {
       "id": "J-006",
       "title": "Create database",
-      "description": "User provisions a new Postgres database. This is the primary value action of the product.",
+      "description": "User provisions a new Postgres database with per-app Fly isolation. Each database gets its own Fly app (snoopgres-db-{name}) with a unique hostname and TLS-enabled connection string.",
       "surface": "cli",
       "critical": true,
       "auth": "user",
       "route": "snoopgres create <name>",
       "steps": [
-        { "seq": 1, "action": "Run snoopgres create mydb", "expected": "Database created message with name, region, tier, status, connection string. Exit code 0", "command": "snoopgres create mydb" },
-        { "seq": 2, "action": "Run snoopgres create mydb --region sfo --tier pro", "expected": "Database created in sfo region on pro tier, exit code 0", "command": "snoopgres create mydb --region sfo --tier pro" },
+        { "seq": 1, "action": "Run snoopgres create mydb", "expected": "Database created with name, region, tier, status, fly_app_name (snoopgres-db-mydb), TLS connection string. Exit code 0", "command": "snoopgres create mydb" },
+        { "seq": 2, "action": "Run snoopgres create mydb --region sfo --tier pro", "expected": "Database created in sfo region on pro tier with per-app hostname, exit code 0", "command": "snoopgres create mydb --region sfo --tier pro" },
         { "seq": 3, "action": "Run snoopgres create with invalid name", "expected": "Error about invalid name format, exit code 1", "command": "snoopgres create INVALID!" },
         { "seq": 4, "action": "Run snoopgres create with invalid region", "expected": "Error listing valid regions, exit code 1", "command": "snoopgres create mydb --region mars" },
         { "seq": 5, "action": "Run snoopgres create with invalid tier", "expected": "Error listing valid tiers, exit code 1", "command": "snoopgres create mydb --tier mega" }
@@ -119,7 +119,7 @@
     {
       "id": "J-007",
       "title": "List databases",
-      "description": "User lists all their provisioned databases with status overview.",
+      "description": "User lists all their provisioned databases with status overview. Each entry now includes fly_app_name for per-app isolation.",
       "surface": "cli",
       "critical": false,
       "auth": "user",
@@ -137,13 +137,13 @@
     {
       "id": "J-008",
       "title": "Database info",
-      "description": "User views detailed information about a specific database.",
+      "description": "User views detailed information about a specific database including fly_app_name, per-app hostname, and TLS connection details.",
       "surface": "cli",
       "critical": false,
       "auth": "user",
       "route": "snoopgres info <name>",
       "steps": [
-        { "seq": 1, "action": "Run snoopgres info mydb", "expected": "Detailed output: status, region, plan, created, updated, connection string. Exit code 0", "command": "snoopgres info mydb" },
+        { "seq": 1, "action": "Run snoopgres info mydb", "expected": "Detailed output: status, region, plan, fly_app_name, hostname ({fly_app_name}.fly.dev), created, updated, TLS connection string. Exit code 0", "command": "snoopgres info mydb" },
         { "seq": 2, "action": "Run snoopgres info nonexistent", "expected": "Error: database not found, exit code 1", "command": "snoopgres info nonexistent" }
       ],
       "hasSpec": true,
@@ -153,13 +153,13 @@
     {
       "id": "J-009",
       "title": "Get connection string",
-      "description": "User retrieves the bare connection string for piping to other tools.",
+      "description": "User retrieves the bare TLS-enabled connection string with per-app hostname for piping to other tools. Connection strings now include sslmode=require.",
       "surface": "cli",
       "critical": false,
       "auth": "user",
       "route": "snoopgres connstring <name>",
       "steps": [
-        { "seq": 1, "action": "Run snoopgres connstring mydb", "expected": "Bare postgresql:// connection string on stdout, no decoration. Exit code 0", "command": "snoopgres connstring mydb" },
+        { "seq": 1, "action": "Run snoopgres connstring mydb", "expected": "Bare postgresql:// connection string with per-app hostname and sslmode=require. Exit code 0", "command": "snoopgres connstring mydb" },
         { "seq": 2, "action": "Run snoopgres connstring mydb --json", "expected": "JSON with name and connstring fields", "command": "snoopgres connstring mydb --json" },
         { "seq": 3, "action": "Run snoopgres connstring on provisioning database", "expected": "Error: connection string not available yet", "command": "snoopgres connstring provisioning-db" }
       ],
@@ -254,7 +254,7 @@
     {
       "id": "J-015",
       "title": "Destroy database",
-      "description": "User permanently destroys a database. Destructive operation with safety prompts.",
+      "description": "User permanently destroys a database and its dedicated Fly app. Destructive operation with safety prompts.",
       "surface": "cli",
       "critical": false,
       "auth": "user",
@@ -316,6 +316,24 @@
       "hasSpec": true,
       "status": "tested",
       "tags": ["agent", "skills"]
+    },
+    {
+      "id": "J-019",
+      "title": "Admin migrate-isolation",
+      "description": "Operator migrates existing databases from the shared snoopgres-db-engine Fly app to individual per-database Fly apps. Supports dry-run preview and live migration with rollback instructions.",
+      "surface": "cli",
+      "critical": false,
+      "auth": "admin",
+      "route": "snoopgres admin migrate-isolation",
+      "steps": [
+        { "seq": 1, "action": "Run snoopgres admin migrate-isolation --help", "expected": "Help text describing migration from shared to per-database Fly apps, --dry-run flag. Exit code 0", "command": "snoopgres admin migrate-isolation --help" },
+        { "seq": 2, "action": "Run snoopgres admin migrate-isolation --dry-run", "expected": "Preview of databases needing migration with old/new app names, rollback instructions. Exit code 0", "command": "snoopgres admin migrate-isolation --dry-run" },
+        { "seq": 3, "action": "Run snoopgres admin migrate-isolation (live)", "expected": "Migration summary: total, migrated, skipped, failed counts with per-database status and rollback instructions. Exit code 0 if no failures", "command": "snoopgres admin migrate-isolation" }
+      ],
+      "hasSpec": true,
+      "status": "tested",
+      "tags": ["admin", "migration", "fly-isolation"],
+      "notes": "Added by fly-isolation project (US-006). Requires admin API access. Offline tests verify help text and flag acceptance."
     }
   ]
 }

@@ -25,7 +25,9 @@ export interface ProvisionRequest {
 export interface ProvisionResult {
   /** Fly.io machine ID. */
   machineId: string;
-  /** Public hostname for the machine (e.g., <app>.fly.dev). */
+  /** Name of the per-database Fly app (e.g., snoopgres-db-mydb). */
+  flyAppName: string;
+  /** Public hostname for the machine (e.g., snoopgres-db-mydb.fly.dev). */
   host: string;
   /** Port Postgres is listening on. */
   port: number;

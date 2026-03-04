@@ -41,6 +41,9 @@ function promptConfirmation(name: string): Promise<boolean> {
       `  WARNING: This will permanently destroy database "${name}" and all its data.`,
     );
     console.error(
+      '  The associated Fly app will also be deleted.',
+    );
+    console.error(
       '  A final safety snapshot will be taken (retrievable for 24 hours).',
     );
     console.error('');
@@ -77,6 +80,7 @@ export function registerDestroy(program: Command): void {
           // Non-interactive / piped: print warning and exit.
           fail(
             'Destroy is a permanent, irreversible operation. ' +
+              'The database and its Fly app will be deleted. ' +
               'Pass --confirm to proceed.\n' +
               `\n  snoopgres destroy ${name} --confirm`,
             ExitCode.ERROR,

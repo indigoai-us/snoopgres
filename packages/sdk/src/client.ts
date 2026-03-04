@@ -34,7 +34,7 @@ import type { ConnectionInfo, CreateOptions, MigrateOptions } from './types.js';
 export interface SnoopgresClientOptions {
   /** API key for authentication. Falls back to SNOOPGRES_API_KEY env var. */
   apiKey?: string;
-  /** Base URL of the snoopgres API. Defaults to https://api.snoopgres.dev. */
+  /** Base URL of the snoopgres API. Defaults to https://snoopgres-api.fly.dev. */
   baseUrl?: string;
 }
 
@@ -62,7 +62,7 @@ export class SnoopgresClient {
 
   constructor(options?: SnoopgresClientOptions) {
     this.apiKey = options?.apiKey ?? process.env['SNOOPGRES_API_KEY'] ?? '';
-    this.baseUrl = options?.baseUrl ?? 'https://api.snoopgres.dev';
+    this.baseUrl = options?.baseUrl ?? 'https://snoopgres-api.fly.dev';
   }
 
   /** Check if the client has a configured API key. */

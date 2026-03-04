@@ -57,16 +57,22 @@ export function registerList(program: Command): void {
     });
 }
 
+/** Derive the hostname from the fly_app_name. */
+function getHostname(db: DatabaseSummary): string {
+  return db.fly_app_name ? `${db.fly_app_name}.fly.dev` : '-';
+}
+
 /** Format databases as a human-readable table. */
 function formatTable(
   databases: DatabaseSummary[],
 ): string {
-  const header = `${pad('NAME', 24)} ${pad('REGION', 8)} ${pad('PLAN', 10)} ${pad('STATUS', 16)} CREATED`;
+  const header = `${pad('NAME', 24)} ${pad('HOSTNAME', 34)} ${pad('REGION', 8)} ${pad('PLAN', 10)} ${pad('STATUS', 16)} CREATED`;
   const separator = '-'.repeat(header.length);
 
   const rows = databases.map((db) => {
     const status = STATUS_ICONS[db.status] ?? db.status;
-    return `${pad(db.name, 24)} ${pad(db.region, 8)} ${pad(db.plan, 10)} ${pad(status, 16)} ${db.created_at}`;
+    const hostname = getHostname(db);
+    return `${pad(db.name, 24)} ${pad(hostname, 34)} ${pad(db.region, 8)} ${pad(db.plan, 10)} ${pad(status, 16)} ${db.created_at}`;
   });
 
   return ['', header, separator, ...rows, '', `${String(databases.length)} database(s)`].join(

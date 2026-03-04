@@ -76,11 +76,18 @@ export function registerConnect(program: Command): void {
           );
         }
 
-        info(`Connecting to "${name}"...`);
+        // Ensure sslmode=require is present in the connection string.
+        // The API returns it, but guard against older records without it.
+        let connStr = db.connstring;
+        if (!connStr.includes('sslmode=')) {
+          connStr += (connStr.includes('?') ? '&' : '?') + 'sslmode=require';
+        }
+
+        info(`Connecting to "${name}" (TLS)...`);
 
         // Spawn psql with the connection string, inheriting stdio so the
         // user gets a full interactive terminal.
-        const result = spawnSync('psql', [db.connstring], {
+        const result = spawnSync('psql', [connStr], {
           stdio: 'inherit',
         });
 

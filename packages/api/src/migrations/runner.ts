@@ -41,7 +41,12 @@ export interface RunMigrationsOptions {
 async function createPgQuery(connstring: string): Promise<{ query: PgQuery; close: () => Promise<void> }> {
   // Dynamic import so pg is only loaded when migrations run.
   const { default: pg } = await import('pg');
-  const client = new pg.Client({ connectionString: connstring });
+  const client = new pg.Client({
+    connectionString: connstring,
+    // Fly.io's TLS proxy uses its own certs — accept them without
+    // validating against the system CA store.
+    ssl: { rejectUnauthorized: false },
+  });
   await client.connect();
 
   const query: PgQuery = async (sql: string, params?: unknown[]) => {

@@ -157,8 +157,9 @@ export async function provisionDatabase(
   const machine = (await response.json()) as FlyMachineResponse;
 
   // Build the connection string using the per-database app hostname.
+  // Include sslmode=require so clients use TLS via Fly's edge proxy.
   const host = `${flyAppName}.fly.dev`;
-  const connstring = `postgres://${username}:${password}@${host}:${String(PG_PORT)}/${dbName}`;
+  const connstring = `postgres://${username}:${password}@${host}:${String(PG_PORT)}/${dbName}?sslmode=require`;
 
   return {
     machineId: machine.id,

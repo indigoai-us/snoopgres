@@ -59,6 +59,7 @@ interface DatabaseRow {
   status: string;
   connstring: string | null;
   fly_machine_id: string | null;
+  fly_app_name: string | null;
   compute_hours_item_id: string | null;
   storage_gb_item_id: string | null;
   snapshot_count_item_id: string | null;
@@ -207,7 +208,7 @@ export async function databaseRoutes(app: FastifyInstance): Promise<void> {
       const dbId = insertResult.lastInsertRowid as number;
 
       try {
-        // Provision on Fly.io.
+        // Provision on Fly.io (creates a per-database Fly app + machine).
         const result = await provisionDatabase({
           name,
           region,
@@ -217,7 +218,7 @@ export async function databaseRoutes(app: FastifyInstance): Promise<void> {
         });
 
         // Wait for the machine to start.
-        await waitForMachine(result.machineId);
+        await waitForMachine(result.machineId, result.flyAppName);
 
         // Update the database record with provisioning details.
         const now = new Date().toISOString();
@@ -226,9 +227,10 @@ export async function databaseRoutes(app: FastifyInstance): Promise<void> {
            SET status = 'running',
                connstring = ?,
                fly_machine_id = ?,
+               fly_app_name = ?,
                updated_at = ?
            WHERE id = ?`,
-        ).run(result.connstring, result.machineId, now, dbId);
+        ).run(result.connstring, result.machineId, result.flyAppName, now, dbId);
 
         // Create metered subscription items for usage-based billing (3 per DB).
         try {
@@ -535,7 +537,7 @@ export async function databaseRoutes(app: FastifyInstance): Promise<void> {
       // Look up the database.
       const row = db
         .prepare(
-          `SELECT id, user_id, name, region, plan, status, connstring, fly_machine_id,
+          `SELECT id, user_id, name, region, plan, status, connstring, fly_machine_id, fly_app_name,
                   compute_hours_item_id, storage_gb_item_id, snapshot_count_item_id
            FROM databases WHERE user_id = ? AND name = ?`,
         )
@@ -577,7 +579,8 @@ export async function databaseRoutes(app: FastifyInstance): Promise<void> {
       if (
         row.status === 'running' &&
         row.connstring &&
-        row.fly_machine_id
+        row.fly_machine_id &&
+        row.fly_app_name
       ) {
         try {
           const connUrl = new URL(row.connstring);
@@ -587,6 +590,7 @@ export async function databaseRoutes(app: FastifyInstance): Promise<void> {
 
           const dumpData = await createDump({
             machineId: row.fly_machine_id,
+            flyAppName: row.fly_app_name,
             dbName,
             username,
           });
@@ -626,10 +630,10 @@ export async function databaseRoutes(app: FastifyInstance): Promise<void> {
         }
       }
 
-      // --- Step 2: Destroy the Fly.io machine ---
-      if (row.fly_machine_id) {
+      // --- Step 2: Destroy the Fly.io machine and its per-database app ---
+      if (row.fly_machine_id && row.fly_app_name) {
         try {
-          await destroyMachine(row.fly_machine_id);
+          await destroyMachine(row.fly_machine_id, row.fly_app_name);
         } catch (err) {
           const message =
             err instanceof Error ? err.message : 'Unknown error';

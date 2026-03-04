@@ -2,9 +2,12 @@
  * Fly.io Machines API provisioner.
  *
  * Provisions Postgres containers on Fly.io using the Machines REST API.
+ * Each database gets its own Fly app (snoopgres-db-{name}) for a unique
+ * hostname with reliable TCP routing on port 5432.
+ *
  * Docs: https://fly.io/docs/machines/api/
  *
- * Requires FLY_API_TOKEN and FLY_APP_NAME environment variables.
+ * Requires FLY_API_TOKEN and FLY_ORG_SLUG environment variables.
  */
 
 import { randomBytes } from 'node:crypto';
@@ -13,6 +16,7 @@ import type {
   ProvisionResult,
   FlyMachineResponse,
 } from './types.js';
+import { createApp, deleteApp } from './fly-apps.js';
 
 /** Fly.io Machines API base URL. */
 const FLY_API_BASE = 'https://api.machines.dev/v1';
@@ -22,6 +26,9 @@ const POSTGRES_IMAGE = 'postgres:16-alpine';
 
 /** Default Postgres port. */
 const PG_PORT = 5432;
+
+/** Prefix for per-database Fly app names. */
+const DB_APP_PREFIX = 'snoopgres-db-';
 
 /** Get the Fly.io API token from environment. */
 function getFlyToken(): string {
@@ -34,15 +41,15 @@ function getFlyToken(): string {
   return token;
 }
 
-/** Get the Fly.io app name from environment. */
-function getFlyAppName(): string {
-  const app = process.env['FLY_APP_NAME'];
-  if (!app) {
+/** Get the Fly.io org slug from environment. */
+function getFlyOrgSlug(): string {
+  const org = process.env['FLY_ORG_SLUG'];
+  if (!org) {
     throw new Error(
-      'FLY_APP_NAME environment variable is required for database provisioning',
+      'FLY_ORG_SLUG environment variable is required for database provisioning',
     );
   }
-  return app;
+  return org;
 }
 
 /** Generate a secure random password (32 bytes, hex-encoded). */
@@ -53,21 +60,31 @@ export function generatePassword(): string {
 /**
  * Provision a new Postgres database on Fly.io Machines.
  *
- * Creates a new machine running postgres:16-alpine with the specified
- * resources and a randomly generated password.
+ * Creates a dedicated Fly app (snoopgres-db-{name}) for the database,
+ * then provisions a machine running postgres:16-alpine inside that app.
+ * Each database gets a unique hostname (snoopgres-db-{name}.fly.dev)
+ * with reliable TCP routing on port 5432.
+ *
+ * The machine services block uses handlers: ['tls'] for Fly's built-in
+ * TLS termination, enabling SSL connections from external clients.
  */
 export async function provisionDatabase(
   request: ProvisionRequest,
 ): Promise<ProvisionResult> {
   const token = getFlyToken();
-  const appName = getFlyAppName();
+  const orgSlug = getFlyOrgSlug();
   const { name, region, planConfig, password } = request;
 
+  // Each database gets its own Fly app for namespace isolation.
+  const flyAppName = `${DB_APP_PREFIX}${name}`;
   const machineName = `snoopgres-${name}`;
   const dbName = name.replace(/[^a-z0-9_]/g, '_');
   const username = 'snoopgres';
 
-  // Build machine configuration for the Fly.io Machines API.
+  // Step 1: Create a dedicated Fly app for this database.
+  await createApp(flyAppName, orgSlug, region);
+
+  // Step 2: Create the Postgres machine inside the per-database app.
   const machineConfig = {
     name: machineName,
     region,
@@ -89,7 +106,7 @@ export async function provisionDatabase(
           ports: [
             {
               port: PG_PORT,
-              handlers: [],
+              handlers: ['tls'],
             },
           ],
           protocol: 'tcp',
@@ -104,7 +121,7 @@ export async function provisionDatabase(
     },
   };
 
-  const url = `${FLY_API_BASE}/apps/${appName}/machines`;
+  const url = `${FLY_API_BASE}/apps/${flyAppName}/machines`;
 
   const response = await fetch(url, {
     method: 'POST',
@@ -116,6 +133,7 @@ export async function provisionDatabase(
   });
 
   if (!response.ok) {
+    // Clean up the app if machine creation fails.
     let errorMessage = `Fly.io API error (${String(response.status)})`;
     try {
       const errorBody = (await response.json()) as { error?: string };
@@ -125,19 +143,26 @@ export async function provisionDatabase(
     } catch {
       // Ignore JSON parse errors on error responses.
     }
+
+    // Best-effort cleanup: delete the app we just created.
+    try {
+      await deleteApp(flyAppName);
+    } catch {
+      // If cleanup fails, the orphan app can be removed manually.
+    }
+
     throw new Error(errorMessage);
   }
 
   const machine = (await response.json()) as FlyMachineResponse;
 
-  // Build the connection string.
-  // Fly.io internal DNS: <app>.flycast for private networking
-  // External: <app>.fly.dev with allocated IP
-  const host = `${appName}.fly.dev`;
+  // Build the connection string using the per-database app hostname.
+  const host = `${flyAppName}.fly.dev`;
   const connstring = `postgres://${username}:${password}@${host}:${String(PG_PORT)}/${dbName}`;
 
   return {
     machineId: machine.id,
+    flyAppName,
     host,
     port: PG_PORT,
     dbName,
@@ -147,21 +172,24 @@ export async function provisionDatabase(
 }
 
 /**
- * Destroy (delete) a Fly.io machine.
+ * Destroy (delete) a Fly.io machine and optionally its parent app.
  *
  * Sends a DELETE request to the Machines API, which stops the machine
  * and removes it permanently including any attached volumes.
+ * When flyAppName is provided, also deletes the per-database Fly app
+ * after the machine is destroyed.
  *
  * @param machineId The Fly.io machine ID to destroy.
+ * @param flyAppName The per-database Fly app name. Required for per-DB isolation.
  * @param force If true, force-stop the machine before deletion.
  */
 export async function destroyMachine(
   machineId: string,
+  flyAppName: string,
   force = true,
 ): Promise<void> {
   const token = getFlyToken();
-  const appName = getFlyAppName();
-  const url = `${FLY_API_BASE}/apps/${appName}/machines/${machineId}${force ? '?force=true' : ''}`;
+  const url = `${FLY_API_BASE}/apps/${flyAppName}/machines/${machineId}${force ? '?force=true' : ''}`;
 
   const response = await fetch(url, {
     method: 'DELETE',
@@ -182,6 +210,9 @@ export async function destroyMachine(
     }
     throw new Error(errorMessage);
   }
+
+  // After the machine is destroyed, delete the per-database Fly app.
+  await deleteApp(flyAppName);
 }
 
 /**
@@ -191,15 +222,16 @@ export async function destroyMachine(
  * The machine will be restarted by Fly.io to apply the new configuration.
  *
  * @param machineId The Fly.io machine ID to resize.
+ * @param flyAppName The per-database Fly app name containing the machine.
  * @param guest The new guest configuration (cpu_kind, cpus, memory_mb).
  */
 export async function resizeMachine(
   machineId: string,
+  flyAppName: string,
   guest: { cpu_kind: string; cpus: number; memory_mb: number },
 ): Promise<void> {
   const token = getFlyToken();
-  const appName = getFlyAppName();
-  const url = `${FLY_API_BASE}/apps/${appName}/machines/${machineId}`;
+  const url = `${FLY_API_BASE}/apps/${flyAppName}/machines/${machineId}`;
 
   // First, get the current machine config so we can merge the guest update.
   const getResponse = await fetch(url, {
@@ -251,15 +283,16 @@ export async function resizeMachine(
  * Polls the machine status with exponential backoff.
  *
  * @param machineId The Fly.io machine ID to wait for.
+ * @param flyAppName The per-database Fly app name containing the machine.
  * @param timeoutMs Maximum time to wait (default 60s).
  */
 export async function waitForMachine(
   machineId: string,
+  flyAppName: string,
   timeoutMs = 60_000,
 ): Promise<void> {
   const token = getFlyToken();
-  const appName = getFlyAppName();
-  const url = `${FLY_API_BASE}/apps/${appName}/machines/${machineId}/wait?state=started&timeout=${String(timeoutMs / 1000)}`;
+  const url = `${FLY_API_BASE}/apps/${flyAppName}/machines/${machineId}/wait?state=started&timeout=${String(timeoutMs / 1000)}`;
 
   const response = await fetch(url, {
     method: 'GET',

@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-03-04T20:00:00Z",
+  "generated_at": "2026-03-04T21:00:00Z",
   "project": "snoopgres",
   "repo": "C:\\repos\\public\\snoopgres",
   "framework": "node-cli",
@@ -27,5 +27,13 @@
   ],
   "total_tests": 66,
   "tests_passed": 66,
-  "tests_failed": 0
+  "tests_failed": 0,
+  "fly_isolation_audit": {
+    "journeys_added": 1,
+    "journeys_updated": 5,
+    "journeys_deprecated": 0,
+    "new_journey_ids": ["J-019"],
+    "updated_journey_ids": ["J-006", "J-007", "J-008", "J-009", "J-015"],
+    "notes": "Post-project audit for snoopgres-fly-isolation. J-019 added for admin migrate-isolation command. J-006/007/008/009/015 updated to reflect per-app fly_app_name, hostname, and TLS fields."
+  }
 }

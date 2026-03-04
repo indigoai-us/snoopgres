@@ -23,9 +23,14 @@ export function registerInfo(program: Command): void {
 
         const db = response.data;
 
+        // Derive hostname from fly_app_name for display.
+        const hostname = db.hostname || (db.fly_app_name ? `${db.fly_app_name}.fly.dev` : '');
+
         output(
           {
             name: db.name,
+            fly_app_name: db.fly_app_name,
+            hostname,
             connstring: db.connstring,
             region: db.region,
             plan: db.plan,
@@ -40,6 +45,8 @@ export function registerInfo(program: Command): void {
             `  Status:       ${db.status}`,
             `  Region:       ${db.region}`,
             `  Plan:         ${db.plan}`,
+            `  Fly App:      ${db.fly_app_name || '(unknown)'}`,
+            `  Hostname:     ${hostname || '(unknown)'}`,
             `  Created:      ${db.created_at}`,
             `  Updated:      ${db.updated_at}`,
             '',

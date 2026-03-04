@@ -124,6 +124,7 @@ export async function databaseRoutes(app: FastifyInstance): Promise<void> {
                   region: { type: 'string' as const },
                   plan: { type: 'string' as const },
                   status: { type: 'string' as const },
+                  fly_app_name: { type: 'string' as const },
                   created_at: { type: 'string' as const },
                 },
               },
@@ -270,6 +271,7 @@ export async function databaseRoutes(app: FastifyInstance): Promise<void> {
           region,
           plan,
           status: 'running',
+          fly_app_name: result.flyAppName,
           created_at: now,
         };
 
@@ -323,6 +325,7 @@ export async function databaseRoutes(app: FastifyInstance): Promise<void> {
                         region: { type: 'string' as const },
                         plan: { type: 'string' as const },
                         status: { type: 'string' as const },
+                        fly_app_name: { type: 'string' as const },
                         created_at: { type: 'string' as const },
                       },
                     },
@@ -342,7 +345,7 @@ export async function databaseRoutes(app: FastifyInstance): Promise<void> {
       const db = getDb();
       const rows = db
         .prepare(
-          'SELECT name, region, plan, status, created_at FROM databases WHERE user_id = ? ORDER BY created_at DESC',
+          'SELECT name, region, plan, status, fly_app_name, created_at FROM databases WHERE user_id = ? ORDER BY created_at DESC',
         )
         .all(user.userId) as DatabaseRow[];
 
@@ -351,6 +354,7 @@ export async function databaseRoutes(app: FastifyInstance): Promise<void> {
         region: row.region as Region,
         plan: row.plan as Plan,
         status: row.status as DatabaseStatus,
+        fly_app_name: row.fly_app_name ?? `snoopgres-db-${row.name}`,
         created_at: row.created_at,
       }));
 
@@ -398,6 +402,8 @@ export async function databaseRoutes(app: FastifyInstance): Promise<void> {
                   region: { type: 'string' as const },
                   plan: { type: 'string' as const },
                   status: { type: 'string' as const },
+                  fly_app_name: { type: 'string' as const },
+                  hostname: { type: 'string' as const },
                   created_at: { type: 'string' as const },
                   updated_at: { type: 'string' as const },
                 },
@@ -424,7 +430,7 @@ export async function databaseRoutes(app: FastifyInstance): Promise<void> {
 
       const row = db
         .prepare(
-          'SELECT name, region, plan, status, connstring, created_at, updated_at FROM databases WHERE user_id = ? AND name = ?',
+          'SELECT name, region, plan, status, connstring, fly_app_name, created_at, updated_at FROM databases WHERE user_id = ? AND name = ?',
         )
         .get(user.userId, name) as DatabaseRow | undefined;
 
@@ -436,12 +442,15 @@ export async function databaseRoutes(app: FastifyInstance): Promise<void> {
         });
       }
 
+      const flyAppName = row.fly_app_name ?? `snoopgres-db-${row.name}`;
       const dbInfo: DatabaseInfo = {
         name: row.name,
         connstring: row.connstring ?? '',
         region: row.region as Region,
         plan: row.plan as Plan,
         status: row.status as DatabaseStatus,
+        fly_app_name: flyAppName,
+        hostname: `${flyAppName}.fly.dev`,
         created_at: row.created_at,
         updated_at: row.updated_at,
       };

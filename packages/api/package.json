@@ -10,6 +10,8 @@
     "dev": "node --watch --loader ts-node/esm src/index.ts",
     "start": "node dist/index.js",
     "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
     "clean": "rm -rf dist"
   },
   "files": [
@@ -30,6 +32,7 @@
   "devDependencies": {
     "@types/bcryptjs": "^3.0.0",
     "@types/better-sqlite3": "^7.6.13",
-    "@types/pg": "^8.16.0"
+    "@types/pg": "^8.16.0",
+    "vitest": "^4.0.18"
   }
 }
